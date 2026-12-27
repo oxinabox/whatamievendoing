@@ -16,24 +16,24 @@ const NOW = board.builtAt;
 // The me view in the shape the board had before the team view. The fixtures keep that shape, so the me view is checked
 // against the old fixture's content, unchanged.
 const buildBoard = (args) => {
-  const { views, ...rest } = buildBoardViews({ orgName: 'Example', ...args });
+  const { views, ...rest } = buildBoardViews(args);
   return { ...rest, ...views.me };
 };
 
 test('the two snapshots build exactly board.json', () => {
-  const built = buildBoard({ orgName: 'Example', github, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github, linear, errors: { github: null, linear: null }, now: NOW });
   assert.deepEqual(built, board);
 });
 
 test('with no Linear snapshot the board keeps the GitHub nodes, drops the tickets and says why', () => {
   const errors = { github: null, linear: boardNoLinear.sources.linear.error };
-  assert.deepEqual(buildBoard({ orgName: 'Example', github, linear: null, errors, now: NOW }), boardNoLinear);
+  assert.deepEqual(buildBoard({ github, linear: null, errors, now: NOW }), boardNoLinear);
 });
 
 test('a notice with no data shows on the source line, with no tickets and no error', () => {
   const noCycle = { fetchedAt: '2026-12-22T09:10:00.000Z', source: 'linear-api', notice: 'Linear has no active cycle right now.' };
-  const built = buildBoard({ orgName: 'Example', github, linear: noCycle, errors: { github: null, linear: null }, now: NOW });
-  const withoutTickets = buildBoard({ orgName: 'Example', github, linear: null, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github, linear: noCycle, errors: { github: null, linear: null }, now: NOW });
+  const withoutTickets = buildBoard({ github, linear: null, errors: { github: null, linear: null }, now: NOW });
   assert.deepEqual(built.sources.linear, { fetchedAt: noCycle.fetchedAt, error: null, notice: noCycle.notice });
   assert.deepEqual(built.nodes, withoutTickets.nodes);
   assert.deepEqual(built.links, withoutTickets.links);
@@ -41,24 +41,24 @@ test('a notice with no data shows on the source line, with no tickets and no err
 
 test('a snapshot with no data and an error shows its time and the error, with no notice', () => {
   const kept = { fetchedAt: '2026-12-22T09:10:00.000Z', source: 'linear-api' };
-  const built = buildBoard({ orgName: 'Example', github, linear: kept, errors: { github: null, linear: 'Linear could not be reached' }, now: NOW });
+  const built = buildBoard({ github, linear: kept, errors: { github: null, linear: 'Linear could not be reached' }, now: NOW });
   assert.deepEqual(built.sources.linear, { fetchedAt: kept.fetchedAt, error: 'Linear could not be reached' });
 });
 
 test('with a stale Linear snapshot the board keeps the old data and shows the error', () => {
   const errors = { github: null, linear: boardStale.sources.linear.error };
-  assert.deepEqual(buildBoard({ orgName: 'Example', github, linear, errors, now: NOW }), boardStale);
+  assert.deepEqual(buildBoard({ github, linear, errors, now: NOW }), boardStale);
 });
 
 test('a blocker outside the cycle has no assignee field at all, so nobody is named and null still means nobody', () => {
-  const built = buildBoard({ orgName: 'Example', github, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github, linear, errors: { github: null, linear: null }, now: NOW });
   const blocker = built.nodes.find((n) => n.id === 'ticket:ROCK-150');
   assert.equal('assignee' in blocker, false);
   assert.equal(built.nodes.find((n) => n.id === 'ticket:ROCK-110').assignee, null);
 });
 
 test("a ticket's estimate goes through to its node in both views: a number, 0, or null when Linear has none", () => {
-  const built = buildBoardViews({ orgName: 'Example', github, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoardViews({ github, linear, errors: { github: null, linear: null }, now: NOW });
   for (const view of ['me', 'team']) {
     assert.equal(nodeNamed(built.views[view], 'ticket:ROCK-102').estimate, 8, view);
     assert.equal(nodeNamed(built.views[view], 'ticket:ROCK-133').estimate, 0, view);
@@ -77,7 +77,7 @@ test('a blocker outside the cycle is built from its relation, with the null fiel
   };
   changed.data.issues.nodes.find((i) => i.identifier === 'ROCK-101')
     .inverseRelations.nodes.push({ type: 'blocks', issue: blocker });
-  const built = buildBoard({ orgName: 'Example', github, linear: changed, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github, linear: changed, errors: { github: null, linear: null }, now: NOW });
   assert.deepEqual(built.nodes.find((n) => n.id === 'ticket:ROCK-999'), {
     id: 'ticket:ROCK-999',
     kind: 'ticket',
@@ -107,7 +107,7 @@ test('a branch name with # is encoded in its compare URL, and its slashes are ke
   for (const b of changed.branches) {
     if (b.name === 'feat/old-api' && b.repository.nameWithOwner === 'acme/rocket') b.name = 'feat/issue#42';
   }
-  const built = buildBoard({ orgName: 'Example', github: changed, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github: changed, linear, errors: { github: null, linear: null }, now: NOW });
   const node = built.nodes.find((n) => n.id === 'branch:acme/rocket:feat/issue#42');
   assert.equal(node.url, 'https://github.com/acme/rocket/compare/main...feat/issue%2342');
 });
@@ -122,7 +122,7 @@ test('a duplicate blocker counts as finished, so it is not shown; a backlog bloc
     blocker('ROCK-901', 'duplicate'),
     blocker('ROCK-902', 'backlog'),
   );
-  const built = buildBoard({ orgName: 'Example', github, linear: changed, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github, linear: changed, errors: { github: null, linear: null }, now: NOW });
   assert.equal(built.nodes.some((n) => n.id === 'ticket:ROCK-901'), false);
   assert.equal(built.links.some((l) => l.target === 'ticket:ROCK-901'), false);
   const backlog = built.links.find((l) => l.kind === 'blocked-by' && l.source === 'ticket:ROCK-101' && l.target === 'ticket:ROCK-902');
@@ -136,14 +136,14 @@ test('a branch whose head commit has no name or login is authored by unknown', (
       b.headCommit.author = { name: null, login: null, avatarUrl: null };
     }
   }
-  const built = buildBoard({ orgName: 'Example', github: changed, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github: changed, linear, errors: { github: null, linear: null }, now: NOW });
   assert.equal(built.nodes.find((n) => n.id === 'branch:acme/rocket:feat/old-api').author, 'unknown');
 });
 
 const buildChanged = (edit) => {
   const changed = JSON.parse(JSON.stringify(linear));
   edit(changed.data.issues.nodes);
-  return buildBoard({ orgName: 'Example', github, linear: changed, errors: { github: null, linear: null }, now: NOW });
+  return buildBoard({ github, linear: changed, errors: { github: null, linear: null }, now: NOW });
 };
 const issueOf = (nodes, identifier) => nodes.find((i) => i.identifier === identifier);
 
@@ -233,7 +233,7 @@ test("a finished relation from a hidden ticket still settles the blocker: ROCK-1
 });
 
 test('with no GitHub snapshot the board is tickets only, and says why', () => {
-  const built = buildBoard({ orgName: 'Example', github: null, linear, errors: { github: 'GitHub did not answer', linear: null }, now: NOW });
+  const built = buildBoard({ github: null, linear, errors: { github: 'GitHub did not answer', linear: null }, now: NOW });
   assert.equal(built.sources.github.fetchedAt, null);
   assert.equal(built.sources.github.error, 'GitHub did not answer');
   assert.ok(built.nodes.length > 0);
@@ -307,7 +307,7 @@ const blockedBy = (identifier, state) => ({
   issue: { id: `lin_${identifier}`, identifier, title: identifier, url: `https://linear.app/acme/issue/${identifier}`, state },
 });
 
-const boardOf = ({ prs = [], branches = [], issues = [] }) => buildBoard({ orgName: 'Example',
+const boardOf = ({ prs = [], branches = [], issues = [] }) => buildBoard({
   github: { fetchedAt: T0, viewer: { login: 'me-user' }, prs, branches },
   linear: {
     fetchedAt: T0,
@@ -537,11 +537,11 @@ test('a context ticket does not bring in the stack of its PR: PR 8 is not shown'
 test('a PR node carries its conflicts as the snapshot has them, and null for a snapshot saved before conflicts existed', () => {
   const conflicts = { base: 'main', files: ['docs/setup.md'], count: 1 };
   const withOne = { ...github, prs: github.prs.map((pr) => (pr.number === 121 ? { ...pr, conflicts } : pr)) };
-  const built = buildBoard({ orgName: 'Example', github: withOne, linear, errors: { github: null, linear: null }, now: NOW });
+  const built = buildBoard({ github: withOne, linear, errors: { github: null, linear: null }, now: NOW });
   const node = built.nodes.find((n) => n.id === 'pr:acme/rocket#121');
   assert.deepEqual(node.conflicts, conflicts);
   const older = { ...github, prs: github.prs.map((pr) => ({ ...pr, conflicts: undefined })) };
-  const built2 = buildBoard({ orgName: 'Example', github: older, linear, errors: { github: null, linear: null }, now: NOW });
+  const built2 = buildBoard({ github: older, linear, errors: { github: null, linear: null }, now: NOW });
   assert.ok(built2.nodes.filter((n) => n.kind === 'pr').every((n) => n.conflicts === null));
 });
 
@@ -554,7 +554,7 @@ const find = (list, predicate, what) => {
 };
 const prs = github.prs;
 const cycle = linear.data.issues.nodes;
-const teamBoard = (g, l) => buildBoardViews({ orgName: 'Example', github: g, linear: l, errors: { github: null, linear: null }, now: NOW }).views.team;
+const teamBoard = (g, l) => buildBoardViews({ github: g, linear: l, errors: { github: null, linear: null }, now: NOW }).views.team;
 const team = teamBoard(github, linear);
 const teamNode = (id) => find(team.nodes, (n) => n.id === id, `team node ${id}`);
 const TEAM_GROUP_IDS = ['team-in-progress', 'team-in-review', 'team-sprint-backlog', 'team-other-prs', 'team-done'];
@@ -564,7 +564,7 @@ test('the team view has the five groups, titled as the team chart, in its order'
     { id: 'team-in-progress', title: 'In Progress/TODO' },
     { id: 'team-in-review', title: 'In Review' },
     { id: 'team-sprint-backlog', title: 'Sprint backlog' },
-    { id: 'team-other-prs', title: 'Other Example PRs' },
+    { id: 'team-other-prs', title: 'Other CBH PRs' },
     { id: 'team-done', title: 'Done' },
   ]);
 });
@@ -594,7 +594,7 @@ test('team arrow: an In Review ticket with no PR is In Review, Outside of github
   assert.deepEqual([teamNode('ticket:ROCK-121').group, teamNode('ticket:ROCK-121').subgroup], ['team-in-review', 'Outside of github']);
 });
 
-test('team arrow: a PR with no ticket in the cycle is Other Example PRs, with its repo as subgroup', () => {
+test('team arrow: a PR with no ticket in the cycle is Other CBH PRs, with its repo as subgroup', () => {
   const fork = find(github.prs, (p) => p.number === 160, 'PR #160');
   assert.deepEqual([teamNode('pr:acme/rocket#160').group, teamNode('pr:acme/rocket#160').subgroup],
     ['team-other-prs', fork.repository.nameWithOwner]);
@@ -636,7 +636,7 @@ test('team: the backlog blocker outside the cycle keeps its place as context, an
 
 test('team: every stack link the me board shows is on the team board too, since the team view shows every PR', () => {
   const stacks = (view) => view.links.filter((l) => l.kind === 'stack').map((l) => l.id);
-  const meStacks = stacks(buildBoard({ orgName: 'Example', github, linear, errors: { github: null, linear: null }, now: NOW }));
+  const meStacks = stacks(buildBoard({ github, linear, errors: { github: null, linear: null }, now: NOW }));
   assert.ok(meStacks.length > 0, 'the fixtures have stacks');
   const teamStacks = new Set(stacks(team));
   assert.deepEqual(meStacks.filter((id) => !teamStacks.has(id)), []);
@@ -646,7 +646,7 @@ test('team mixed, on a real board: an unassigned to-do and an assigned one, both
   const changed = JSON.parse(JSON.stringify(linear));
   const draft = { sourceType: 'github', title: 'acme/rocket#105', url: 'https://github.com/acme/rocket/pull/105' };
   for (const identifier of ['ROCK-110', 'ROCK-111']) issueOf(changed.data.issues.nodes, identifier).attachments.nodes.push(draft);
-  const v = buildBoardViews({ orgName: 'Example', github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views.team;
+  const v = buildBoardViews({ github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views.team;
   const shared = v.bundles.find((b) => b.prs.includes('pr:acme/rocket#105'));
   assert.ok(shared.tickets.includes('ticket:ROCK-110') && shared.tickets.includes('ticket:ROCK-111'), 'one bundle with both tickets');
   for (const id of ['ticket:ROCK-110', 'ticket:ROCK-111', 'pr:acme/rocket#105']) {

@@ -13,7 +13,7 @@ import { buildBoard as buildBoardViews } from '../src/model/board.js';
 
 // The store keeps what its build returns. These tests read the me view, as the board had it before the team view.
 const buildBoard = (args) => {
-  const { views, ...rest } = buildBoardViews({ orgName: 'Example', ...args });
+  const { views, ...rest } = buildBoardViews(args);
   return { ...rest, ...views.me };
 };
 

@@ -36,11 +36,11 @@ const GROUPS = [
   { id: 'my-in-review', title: 'My stuff in review' },
   { id: 'could-review', title: 'Could review' },
   { id: 'could-pick-up', title: 'Could pick up' },
-  { id: 'my-other-prs', title: 'My Other Example PRs' },
+  { id: 'my-other-prs', title: 'My Other CBH PRs' },
   { id: 'my-done', title: 'My Done' },
 ];
 
-// The subgroups the real rules give (src/model/grouping.js). My Other Example PRs groups by repo; My Done and Could pick up
+// The subgroups the real rules give (src/model/grouping.js). My Other CBH PRs groups by repo; My Done and Could pick up
 // have none.
 const SUBGROUPS = {
   'my-in-progress': ['PR back on me', 'PR ready to merge', 'In progress', 'Not started'],

@@ -3,11 +3,8 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { DEFAULT_HIDDEN, nameKey } from './hidden-labels.js';
 
-// config.json: the hidden-label lists, and the settings the setup saves (org, orgName, linearTeam).
+// config.json: the two hidden-label lists. Nothing else is set there.
 const LIST_KEYS = ['hiddenLabels', 'hiddenLabelGroups'];
-const ORG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-const TEAM_PATTERN = /^[A-Za-z0-9]+$/;
-const KNOWN_KEYS = [...LIST_KEYS, 'org', 'orgName', 'linearTeam'];
 
 const fail = (path, what) => {
   throw new Error(`Config file ${path} ${what}`);
@@ -16,7 +13,7 @@ const fail = (path, what) => {
 // Checks every key and returns the values the start uses. Messages name the file and the key, never the value.
 function parseConfig(config, path) {
   for (const key of Object.keys(config)) {
-    if (!KNOWN_KEYS.includes(key)) fail(path, `has an unknown key "${key}"`);
+    if (!LIST_KEYS.includes(key)) fail(path, `has an unknown key "${key}"`);
   }
   const [labels, groups] = LIST_KEYS.map((key) => {
     if (!(key in config)) return null;
@@ -27,34 +24,21 @@ function parseConfig(config, path) {
     return new Set(list.map(nameKey));
   });
   // A list left out keeps its default: Triage is hidden, and no labels are.
-  const hidden = {
-    labels: labels ?? new Set(),
-    groups: groups ?? DEFAULT_HIDDEN.groups,
-  };
-  const text = (key, pattern) => {
-    if (!(key in config)) return undefined;
-    const value = config[key];
-    if (typeof value !== 'string' || value.trim() === '' || (pattern && !pattern.test(value))) {
-      fail(path, `has a bad "${key}": ${pattern ? 'use only letters, digits and hyphens' : 'it must be text'}`);
-    }
-    return value;
-  };
   return {
-    hidden,
-    org: text('org', ORG_PATTERN),
-    orgName: text('orgName'),
-    linearTeam: text('linearTeam', TEAM_PATTERN),
+    hidden: {
+      labels: labels ?? new Set(),
+      groups: groups ?? DEFAULT_HIDDEN.groups,
+    },
   };
 }
 
 // Reads the file. A missing file is fine and gives the defaults; a broken one stops the start.
-// `raw` is what the file holds, so a save can keep the keys it does not change.
 export async function readConfig({ path }) {
   let text;
   try {
     text = await readFile(path, 'utf8');
   } catch (err) {
-    if (err.code === 'ENOENT') return { raw: {}, ...parseConfig({}, path) };
+    if (err.code === 'ENOENT') return parseConfig({}, path);
     throw new Error(`Cannot read config file ${path}: ${err.code ?? 'unknown error'}`);
   }
   let config;
@@ -65,7 +49,7 @@ export async function readConfig({ path }) {
     fail(path, 'is not valid JSON');
   }
   if (config === null || typeof config !== 'object' || Array.isArray(config)) fail(path, 'must hold one JSON object');
-  return { raw: config, ...parseConfig(config, path) };
+  return parseConfig(config, path);
 }
 
 // Writes several files into one folder, made private (700). Each goes to a temporary name first and is renamed

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import process from 'node:process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -73,11 +73,19 @@ test('the real command prints its help, with the two commands', async () => {
   assert.match(stdout, /--no-open/);
 });
 
-test('a start with no terminal and no org names the setting and stops, without a prompt', async () => {
-  const { code, stderr } = await runBin([], { env: { WHATAMIEVENDOING_ORG: '' } });
-  assert.equal(code, 1);
-  assert.match(stderr, /WHATAMIEVENDOING_ORG/);
-  assert.match(stderr, /setup/);
+test('a start with no terminal and no GitHub login says what to run, and stops without a prompt', async () => {
+  // Only git is on the PATH, so gh cannot give a token whatever the machine has.
+  const bin = await mkdtemp(join(tmpdir(), 'cli-bin-'));
+  try {
+    const { stdout: gitPath } = await run('which', ['git']);
+    await symlink(gitPath.trim(), join(bin, 'git'));
+    const { code, stderr } = await runBin([], { env: { PATH: bin, GITHUB_TOKEN: '' } });
+    assert.equal(code, 1);
+    assert.match(stderr, /GITHUB_TOKEN/);
+    assert.doesNotMatch(stderr, /Organisation|organisation \(/);
+  } finally {
+    await rm(bin, { recursive: true, force: true });
+  }
 });
 
 test('setup with no terminal says it needs one, and stops', async () => {
@@ -90,7 +98,7 @@ test('without git on the PATH the start says to install git, and stops before an
   const { code, stderr } = await runBin([], { env: { PATH: '/nonexistent-folder-for-test' } });
   assert.equal(code, 1);
   assert.match(stderr, /git is not installed/);
-  assert.doesNotMatch(stderr, /WHATAMIEVENDOING_ORG/);
+  assert.doesNotMatch(stderr, /GITHUB_TOKEN/);
 });
 
 test('a bad port is refused at once, with one sentence', async () => {

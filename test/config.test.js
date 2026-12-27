@@ -14,14 +14,11 @@ const writeTemp = async (name, text) => {
   return path;
 };
 
-test('no file hides only the Triage group, and sets no organisation', async () => {
+test('no file hides only the Triage group', async () => {
   const config = await readConfig({ path: join(tempDir, 'missing.json') });
   assert.deepEqual(config.hidden, DEFAULT_HIDDEN);
   assert.deepEqual([...config.hidden.groups], ['triage']);
   assert.equal(config.hidden.labels.size, 0);
-  assert.equal(config.org, undefined);
-  assert.equal(config.orgName, undefined);
-  assert.equal(config.linearTeam, undefined);
 });
 
 test('the names are kept lower case, with the spaces at the ends taken off', async () => {
@@ -70,21 +67,11 @@ test('an unknown key throws an Error that names the file and the key', async () 
     && err.message.includes(path) && err.message.includes('hiddenLabelGroup'));
 });
 
-test('org, orgName and linearTeam are read when they are text', async () => {
-  const path = await writeTemp('settings.json', JSON.stringify({ org: 'example-org', orgName: 'Example', linearTeam: 'ROCK' }));
-  const config = await readConfig({ path });
-  assert.equal(config.org, 'example-org');
-  assert.equal(config.orgName, 'Example');
-  assert.equal(config.linearTeam, 'ROCK');
-});
-
-test('a bad org, orgName or linearTeam throws an Error that names the file and the key', async () => {
-  const cases = [{ org: 'two/parts' }, { org: '' }, { org: 3 }, { linearTeam: 'RO CK' }, { linearTeam: ['ROCK'] }, { orgName: '' }];
-  for (const [i, body] of cases.entries()) {
-    const path = await writeTemp(`bad-setting-${i}.json`, JSON.stringify(body));
-    const key = Object.keys(body)[0];
+test('the organisation and Linear settings are not config.json keys, so a file with them stops the start', async () => {
+  for (const [i, body] of [{ org: 'example-org' }, { orgName: 'Example' }, { linearTeam: 'ROCK' }].entries()) {
+    const path = await writeTemp(`old-setting-${i}.json`, JSON.stringify(body));
     await assert.rejects(readConfig({ path }), (err) => err instanceof Error
-      && err.message.includes(path) && err.message.includes(key));
+      && err.message.includes(path) && err.message.includes(Object.keys(body)[0]));
   }
 });
 

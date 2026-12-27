@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLinearLoader, fetchLinear, fetchTeams } from '../src/sources/linear-api.js';
+import { checkLinearKey, createLinearLoader, fetchLinear } from '../src/sources/linear-api.js';
 import { checkShape } from '../src/sources/linear.js';
 
 const KEY = 'key-not-real-0000';
@@ -143,16 +143,16 @@ test('one page becomes the snapshot the reader accepts, with the docs shape', as
   }
 });
 
-test('the cycle is asked for as the active one, and the tickets are asked for that cycle only', async () => {
+test('the active cycles are asked for, and the tickets are asked for every active cycle', async () => {
   const { fetch, calls } = scripted([cyclesAnswer(), issuesAnswer([])]);
 
   await fetchLinear({ apiKey: KEY, fetch });
 
-  assert.match(calls[0].body.query, /cycles\(first: 1, filter: \$filter\)/);
-  assert.deepEqual(calls[0].body.variables, { filter: { isActive: { eq: true } } });
+  assert.match(calls[0].body.query, /cycles\(first: 50, filter: \{ isActive: \{ eq: true \} \}\)/);
   const query = calls[1].body.query;
-  assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ id: \{ eq: \$cycleId \} \} \}\)/);
-  assert.deepEqual(calls[1].body.variables, { after: null, cycleId: 'cyc_42' });
+  assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ isActive: \{ eq: true \} \} \}\)/);
+  assert.doesNotMatch(query, /cycleId|team/);
+  assert.deepEqual(calls[1].body.variables, { after: null });
   // The issues list and its three nested lists each ask for pageInfo with its cursor.
   assert.equal(query.match(/pageInfo \{ hasNextPage endCursor \}/g)?.length, 4);
 });
@@ -184,22 +184,15 @@ test('each selection asks for the fields the snapshot needs, inside the selectio
   expectFields(own(block(query, 'pageInfo {')), ['hasNextPage', 'endCursor'], 'the issues pageInfo');
 });
 
-test('the tickets are asked for whichever cycle the answer names', async () => {
-  const other = { ...cycle, id: 'cyc_77', name: 'Cycle 77', number: 77 };
-  const { fetch, calls } = scripted([cyclesAnswer([other]), issuesAnswer([])]);
-  await fetchLinear({ apiKey: KEY, fetch });
-  assert.equal(calls[1].body.variables.cycleId, 'cyc_77');
-});
-
-test('with two active cycles, the tickets are asked for the first cycle only', async () => {
+test('with two active cycles in different teams, the tickets of both are read, and the first cycle names the snapshot', async () => {
   const other = { ...cycle, id: 'cyc_43', name: 'Cycle 43', number: 43 };
-  const { fetch, calls } = scripted([cyclesAnswer([cycle, other]), issuesAnswer([issueNode(1)])]);
+  const { fetch, calls } = scripted([cyclesAnswer([cycle, other]), issuesAnswer([issueNode(1), issueNode(2)])]);
 
   const snapshot = await fetchLinear({ apiKey: KEY, fetch });
 
   assert.equal(snapshot.data.cycle.id, 'cyc_42');
-  assert.equal(calls[1].body.variables.cycleId, 'cyc_42');
-  assert.match(calls[1].body.query, /cycle: \{ id: \{ eq: \$cycleId \} \}/);
+  assert.equal(snapshot.data.issues.nodes.length, 2);
+  assert.match(calls[1].body.query, /cycle: \{ isActive: \{ eq: true \} \}/);
 });
 
 test('two pages of issues are read to the end, the second asked with the first cursor', async () => {
@@ -276,32 +269,32 @@ test('a description longer than 240 characters is cut to 240', async () => {
   assert.equal(snapshot.data.issues.nodes[0].description.length, 240);
 });
 
-test('with a team key, the active cycle is asked for that team only', async () => {
-  const { fetch, calls } = scripted([cyclesAnswer(), issuesAnswer([])]);
-  await fetchLinear({ apiKey: KEY, fetch, teamKey: 'ROCK' });
-  assert.deepEqual(calls[0].body.variables, { filter: { isActive: { eq: true }, team: { key: { eq: 'ROCK' } } } });
-});
-
-test('a team with no active cycle gives a notice that names the team', async () => {
+test('with no active cycle in the key\'s view, the loader gives a notice and no data', async () => {
   const { fetch } = scripted([cyclesAnswer([])]);
-  const loader = createLinearLoader({ apiKey: KEY, staticPath: '/nowhere/linear.json', fetch, teamKey: 'ROCK' });
+  const loader = createLinearLoader({ apiKey: KEY, staticPath: '/nowhere/linear.json', fetch });
   const snapshot = await loader();
   assert.equal(snapshot.source, 'linear-api');
-  assert.match(snapshot.notice, /ROCK/);
+  assert.match(snapshot.notice, /no active cycle/);
   assert.equal(snapshot.data, undefined);
 });
 
-test('fetchTeams gives the key owner\'s teams, as key and name', async () => {
-  const { fetch, calls } = scripted([data({ viewer: { teams: conn([{ key: 'ROCK', name: 'Rocket', extra: 1 }, { key: 'OPS', name: 'Ops' }]) } })]);
-  assert.deepEqual(await fetchTeams({ apiKey: KEY, fetch }), [{ key: 'ROCK', name: 'Rocket' }, { key: 'OPS', name: 'Ops' }]);
-  assert.match(calls[0].body.query, /teams/);
+test('checkLinearKey asks one small query, sends the key only to Linear, and passes a good key', async () => {
+  const { fetch, calls } = scripted([data({ viewer: { id: 'usr_me' } })]);
+  await checkLinearKey({ apiKey: KEY, fetch });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.headers.Authorization, KEY);
   assert.doesNotMatch(calls[0].body.query, /mutation/);
 });
 
-test('fetchTeams with a bad key gives the readable error, and the key is not in it', async () => {
+test('checkLinearKey with a bad key gives the readable error, and the key is not in it', async () => {
   const { fetch } = scripted([reply(401, {})]);
-  await assert.rejects(fetchTeams({ apiKey: KEY, fetch }), (err) => /did not accept the API key/.test(err.message)
+  await assert.rejects(checkLinearKey({ apiKey: KEY, fetch }), (err) => /did not accept the API key/.test(err.message)
     && !err.message.includes(KEY));
+});
+
+test('checkLinearKey with an answer that has no viewer is a wrong-shape error', async () => {
+  const { fetch } = scripted([data({ viewer: null })]);
+  await assert.rejects(checkLinearKey({ apiKey: KEY, fetch }), (err) => /wrong shape/.test(err.message));
 });
 
 test('with no key and no saved file, the board gets a notice, not an error', async () => {

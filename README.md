@@ -11,7 +11,7 @@ It runs on your machine with your own logins. It reads only from GitHub and Line
 - **Node 22 or newer.** Check with `node --version`.
 - **git**, installed and on your PATH.
 - **Linux or macOS.** On Windows, use WSL (Windows Subsystem for Linux) and run everything inside it. On Windows itself the board cannot open the browser, so it prints the address for you to open.
-- **A GitHub login** that can read your organisation's pull requests. Either run `gh auth login` once, or put a token in the `GITHUB_TOKEN` variable.
+- **A GitHub login** that can read the cellbauhaus organisation's pull requests. Either run `gh auth login` once, or put a token in the `GITHUB_TOKEN` variable. If the organisation uses single sign-on, authorise the login for it in GitHub.
 - **Linear** is optional. You need a read-only personal API key from Linear's account settings. Without one, the board shows GitHub only.
 
 ## Install and start
@@ -21,14 +21,13 @@ npm install -g github:oxinabox/whatamievendoing
 whatamievendoing
 ```
 
-The first start asks what it needs, saves the answers, and opens the board at `http://127.0.0.1:8787`:
+The first start checks your GitHub login, asks for one thing, saves the answer, and opens the board at `http://127.0.0.1:8787`:
 
-1. **Organisation.** It lists the GitHub organisations your login can see. Choose one by number. If the organisation uses single sign-on, authorise your login for it in GitHub, or type its login.
-2. **Linear key** (optional). Paste the read-only key. It is checked once, and is not shown as you type. Press Enter to skip.
-3. **Linear team**, only if you are in several Linear teams. Choose the team whose current cycle the board should show.
-4. **Short name** for the organisation. The group titles use it, such as "My Other Acme PRs". Press Enter to use the organisation's login.
+- **Linear key** (optional). Paste the read-only key. It is checked once, and is not shown as you type. Press Enter to skip. The board then shows GitHub only.
 
-Later starts ask nothing. To change the answers, run `whatamievendoing setup`, which asks them again.
+The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
+
+Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks again.
 
 The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
@@ -43,19 +42,16 @@ The board refreshes itself every five minutes. The Refresh button at the top lef
 Nothing personal is kept in the installed package, which is replaced at each update.
 
 - **Settings** go in `$WHATAMIEVENDOING_HOME`, or `$XDG_CONFIG_HOME/whatamievendoing`, or `~/.config/whatamievendoing`. The folder holds:
-  - `config.json`: the organisation, the short name, the Linear team, and the label lists below.
+  - `config.json`: the label lists below. Optional.
   - `.env`: your Linear key. Only your login can read it: the file is mode 600 and its folder is mode 700.
 - **Data** (the git clones the conflict checks use, and saved answers) goes in `$WHATAMIEVENDOING_HOME/data`, or `$XDG_DATA_HOME/whatamievendoing`, or `~/.local/share/whatamievendoing`.
 
-The environment wins over every file. An organisation set in `WHATAMIEVENDOING_ORG` overrides `config.json`.
+The environment wins over every file.
 
 ## Config
 
-`config.json` in your settings folder can hold these keys. The setup writes the first three. You can edit any of them, then restart the board.
+`config.json` in your settings folder can hold these keys. You can edit them, then restart the board.
 
-- `org`: the GitHub organisation to watch.
-- `orgName`: the short name in the group titles. Without it, the organisation's login is used.
-- `linearTeam`: the Linear team key, such as `ROCK`. The board shows that team's active cycle. Set it when you are in several teams.
 - `hiddenLabels`: Linear labels to leave off every ticket. Names match whole, ignoring capitals and the spaces at the ends.
 - `hiddenLabelGroups`: Linear label groups to leave off. Every label in such a group is hidden. If you leave this list out, the Triage group is hidden.
 
@@ -66,7 +62,7 @@ An unknown key, or a value of the wrong type, stops the start with a message tha
 The board has two views, built from the same tickets and PRs.
 
 - **Me** (`http://127.0.0.1:8787/`) groups the board around you: your own tickets and PRs first, then what you could review or pick up.
-- **Team** (`http://127.0.0.1:8787/?view=team`) is the same board for anyone, so it does not depend on who is looking. It shows every ticket in the current cycle and every open PR, in five groups: In Progress/TODO, In Review, Sprint backlog, Other `<orgName>` PRs and Done. Your own tickets look like anyone's.
+- **Team** (`http://127.0.0.1:8787/?view=team`) is the same board for anyone, so it does not depend on who is looking. It shows every ticket in the active cycles and every open PR, in five groups: In Progress/TODO, In Review, Sprint backlog, Other CBH PRs and Done. Your own tickets look like anyone's.
 
 Switch with the Me and Team links beside the status pill at the top left. The current view is in bold and underlined. Each view keeps its own card positions, zoom and pan, so switching back finds the board where you left it.
 
@@ -116,7 +112,7 @@ npm start
 
 `npm start` runs the same program as the installed command. Options go after `--`, as in `npm start -- --port 9000`.
 
-In a checkout, a `.env` file in the repository root works as before, and so do `config.json` and `data/` there. They are used when your settings and data folders have none of their own. A `.env` holds `WHATAMIEVENDOING_ORG=your-org` and `LINEAR_API_KEY=your-read-only-key`. `.env` is in `.gitignore`. Never commit the key, and never paste it into an issue.
+In a checkout, a `.env` file in the repository root works as before, and so do `config.json` and `data/` there. They are used when your settings and data folders have none of their own. A `.env` holds `LINEAR_API_KEY=your-read-only-key`. `.env` is in `.gitignore`. Never commit the key, and never paste it into an issue.
 
 Test and lint:
 

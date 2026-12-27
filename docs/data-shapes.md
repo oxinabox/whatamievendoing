@@ -118,8 +118,8 @@ A branch is a candidate when it is the `baseRefName` of an open PR, has no open 
 | `fetchedAt` | string | no | |
 | `source` | string | no | Where the snapshot came from. |
 | `data.viewer` | `{ id, name }` | no | `name` is `Me`. |
-| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The current cycle. |
-| `data.issues.nodes` | array of Issue | no | The tickets of the current cycle. |
+| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The first of the active cycles the key can see, which names the snapshot. |
+| `data.issues.nodes` | array of Issue | no | The tickets of every active cycle the key can see. |
 | `notice` | string, optional | no | Left out when there is nothing to say, and never null. Set when Linear answered with nothing to show, now "no active cycle". The snapshot then has no `data`, and `fetchedAt` is when Linear answered. A saved file may hold a notice snapshot too, and is checked as one. |
 
 Issue:
@@ -160,7 +160,7 @@ Each view, in `views.me` and `views.team`:
 
 | Field | Type | Null? | Meaning |
 |---|---|---|---|
-| `groups` | array of `{ id, title }` | no | The me view, in this order: `my-in-progress` "My Inprogress/TODO", `my-in-review` "My stuff in review", `could-review` "Could review", `could-pick-up` "Could pick up", `my-other-prs` "My Other Example PRs", `my-done` "My Done". The team view, in this order: `team-in-progress` "In Progress/TODO", `team-in-review` "In Review", `team-sprint-backlog` "Sprint backlog", `team-other-prs` "Other Example PRs", `team-done` "Done". See [Team view](#team-view). |
+| `groups` | array of `{ id, title }` | no | The me view, in this order: `my-in-progress` "My Inprogress/TODO", `my-in-review` "My stuff in review", `could-review` "Could review", `could-pick-up` "Could pick up", `my-other-prs` "My Other CBH PRs", `my-done` "My Done". The team view, in this order: `team-in-progress` "In Progress/TODO", `team-in-review` "In Review", `team-sprint-backlog` "Sprint backlog", `team-other-prs` "Other CBH PRs", `team-done` "Done". See [Team view](#team-view). |
 | `bundles` | array of `{ id, tickets, prs }` | no | One per shown bundle, sorted by `id`. See [Board](#board) below. |
 | `nodes` | array | no | Each item appears once. In the team view no node is `mine`: a ticket of the viewer's reads like anyone's. |
 | `links` | array | no | |
@@ -437,6 +437,6 @@ The test in `test/fixtures.test.js` finds each case by its input record (PR numb
 | Team view: Sprint backlog | `ticket:ROCK-110` (unassigned, not started) |
 | Team view: In Progress/TODO, Not started | `ticket:ROCK-111` (someone's, not started) |
 | Team view: Outside of github | `ticket:ROCK-121` (In Review, no PR) |
-| Team view: Other Example PRs | `pr:acme/rocket#160`, a PR with no ticket in the cycle |
+| Team view: Other CBH PRs | `pr:acme/rocket#160`, a PR with no ticket in the cycle |
 | Team view: PR back with author, mixed with its ticket | `ticket:ROCK-102`, `#102` and `#103` (`#103` is `ci-failing`) |
 | Checks agree with `ci` and with `null` for no CI | Every PR and branch in `github.json`: `#101` SUCCESS, `#102` PENDING with one running check, `#103` FAILURE with two failed names, `#104` no CI (checks `null`). |

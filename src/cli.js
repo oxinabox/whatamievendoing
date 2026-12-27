@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import console from 'node:console';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,15 +10,15 @@ import { parseArgs, promisify } from 'node:util';
 import { createConflictFiles } from './sources/conflict-files.js';
 import { createGithubClient } from './sources/github-client.js';
 import { fetchGithub } from './sources/github.js';
-import { fetchTeams } from './sources/linear-api.js';
+import { checkLinearKey } from './sources/linear-api.js';
 import { installShutdown } from './shutdown.js';
 import { linearSource, loadEnv } from './linear-source.js';
 import { buildBoard } from './model/board.js';
 import { readConfig } from './config.js';
 import { browserEnv } from './browser.js';
 import { makePrompt } from './prompt.js';
-import { askTeam, listOrgs, runSetup, saveSetup } from './setup.js';
-import { chooseTeam, settingsFrom } from './settings.js';
+import { checkOrg, runSetup, saveSetup } from './setup.js';
+import { ORG, settingsFrom } from './settings.js';
 import { createStore } from './store.js';
 import { startServer } from './server.js';
 import { resolvePaths } from './paths.js';
@@ -116,7 +117,7 @@ async function readVersion() {
 
 // Starts the board: the store, the server, and the first read. Returns once the board is up.
 async function serve({ paths, settings, port, noOpen, token, loadLinear }) {
-  const { org, orgName, hidden } = settings;
+  const { org, hidden } = settings;
   const { graphql, rest } = createGithubClient({ token, fetch: globalThis.fetch });
   // The clones and saved file lists live in the data folder, which git ignores.
   const conflictFiles = createConflictFiles({ dataDir: paths.dataDir, token });
@@ -133,7 +134,7 @@ async function serve({ paths, settings, port, noOpen, token, loadLinear }) {
   const store = createStore({
     loadGithub: () => fetchGithub({ org, graphql, rest, conflictFiles }),
     loadLinear,
-    build: (args) => buildBoard({ ...args, hidden, orgName }),
+    build: (args) => buildBoard({ ...args, hidden }),
     intervalMs: refreshMs,
   });
 
@@ -158,57 +159,38 @@ async function serve({ paths, settings, port, noOpen, token, loadLinear }) {
 async function start({ command, port, noOpen }) {
   await checkGit();
   const paths = resolvePaths({ env: process.env, home: homedir(), root });
+  // No .env anywhere means the first start: the setup asks for the Linear key, when there is a terminal to ask in.
+  const firstRun = !existsSync(paths.envFile);
   // Loads .env first, so the settings below can come from it.
   loadEnv(paths);
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  // Read once here, so a change to config.json needs a restart, as the README says.
-  let config = await readConfig({ path: paths.configFile });
-  let settings = settingsFrom({ env: process.env, config });
-
   if (command === 'setup' && !interactive) {
     throw new Error('whatamievendoing setup asks questions, so it needs a terminal. Run it in a terminal window.');
   }
-  if (!interactive && !settings.org) {
-    throw new Error('Set WHATAMIEVENDOING_ORG to the GitHub organisation to watch, or run `whatamievendoing setup` in a terminal.');
-  }
+  // Read once here, so a change to config.json needs a restart, as the README says.
+  const settings = settingsFrom({ env: process.env, config: await readConfig({ path: paths.configFile }) });
+
   const prompt = interactive ? makePrompt({ input: process.stdin, output: process.stdout }) : null;
   try {
-    if (command === 'setup' || !settings.org) {
-      const result = await runSetup({
+    if (command === 'setup' || (firstRun && interactive)) {
+      const { linearKey } = await runSetup({
         ask: prompt.ask,
         say: console.log,
-        current: { hasLinearKey: Boolean(process.env.LINEAR_API_KEY), orgName: settings.orgName },
+        current: { hasLinearKey: Boolean(process.env.LINEAR_API_KEY) },
         getToken: githubToken,
-        listOrgs: (token) => listOrgs({ token, fetch: globalThis.fetch }).catch((err) => {
-          throw new Error(`Could not list your GitHub organisations: ${err.message}. Check the login with \`gh auth status\`, or set a working GITHUB_TOKEN.`);
+        checkOrg: (token) => checkOrg({ token, fetch: globalThis.fetch }).catch((err) => {
+          throw new Error(`Could not see the ${ORG} organisation on GitHub (${err.message}). If it uses single sign-on, authorise this login for it on GitHub. Check the login with \`gh auth status\`, or set a working GITHUB_TOKEN.`);
         }),
-        checkLinear: (apiKey) => fetchTeams({ apiKey, fetch: globalThis.fetch }),
+        checkLinear: (apiKey) => checkLinearKey({ apiKey, fetch: globalThis.fetch }),
       });
-      await saveSetup({ paths, raw: config.raw, result });
-      if (result.linearKey) process.env.LINEAR_API_KEY = result.linearKey;
+      await saveSetup({ paths, linearKey });
+      if (linearKey) process.env.LINEAR_API_KEY = linearKey;
       console.log(`Saved your settings in ${paths.own.settingsDir}.`);
-      config = await readConfig({ path: paths.own.configFile });
-      settings = settingsFrom({ env: process.env, config });
+      if (!process.env.LINEAR_API_KEY) console.log('Linear is skipped, so the board shows GitHub only. Run whatamievendoing setup to add a key.');
     }
 
     const token = await githubToken();
-    // With a Linear key, the team is settled before the first read, so the board never shows the wrong team's cycle.
-    let teamKey;
-    if (process.env.LINEAR_API_KEY) {
-      const teams = await fetchTeams({ apiKey: process.env.LINEAR_API_KEY, fetch: globalThis.fetch });
-      const choice = chooseTeam({ linearTeam: settings.linearTeam, teams });
-      if (choice.choose) {
-        if (!interactive) {
-          throw new Error(`You are in several Linear teams: ${choice.choose.join(', ')}. Set linearTeam in config.json to one of them, or run whatamievendoing setup in a terminal.`);
-        }
-        const linearTeam = await askTeam({ ask: prompt.ask, say: console.log, teams });
-        await saveSetup({ paths, raw: config.raw, result: { org: settings.org, orgName: settings.orgName, linearTeam } });
-        teamKey = linearTeam;
-      } else {
-        teamKey = choice.key;
-      }
-    }
-    const loadLinear = linearSource({ paths, teamKey, fetch: globalThis.fetch });
+    const loadLinear = linearSource({ paths, fetch: globalThis.fetch });
     await serve({ paths, settings, port, noOpen, token, loadLinear });
   } finally {
     prompt?.close();

@@ -8,11 +8,10 @@ export function loadEnv(paths) {
   if (existsSync(paths.envFile)) process.loadEnvFile(paths.envFile);
 }
 
-// This run's Linear loader, for the key in the environment and the team the start chose.
-export function linearSource({ paths, teamKey, fetch = globalThis.fetch }) {
+// This run's Linear loader, for the key in the environment.
+export function linearSource({ paths, fetch = globalThis.fetch }) {
   return createLinearLoader({
     apiKey: process.env.LINEAR_API_KEY,
-    teamKey,
     staticPath: join(paths.dataDir, 'linear.json'),
     fetch,
   });

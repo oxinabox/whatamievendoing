@@ -56,7 +56,6 @@ const build = (nodes, hidden, githubSnapshot = null) => buildBoard({
   errors: { github: null, linear: null },
   now: NOW,
   hidden,
-  orgName: 'Example',
 });
 
 // The labels the ticket with this identifier shows, in one view.
