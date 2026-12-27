@@ -37,7 +37,7 @@ const storageOf = (state) => {
   return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) };
 };
 
-function makeCanvas(storage) {
+function makeCanvas(storage, bolts = true) {
   const root = env.newRoot();
   const canvas = createCanvas({
     root,
@@ -45,12 +45,14 @@ function makeCanvas(storage) {
     createLinks: () => ({ update() {} }),
     createBlobs: () => ({ update() {} }),
     storage,
+    bolts,
   });
   const world = root.children[0];
   const cards = world.children.find((c) => c.className === 'canvas-bundles');
   return { canvas, root, world, cards };
 }
 
+const cardsOf = (cards) => cards.children.map((b) => [b.dataset.bundle, b.style.transform]);
 const bundleOf = (cards, id) => cards.children.find((s) => s.dataset.bundle === id);
 const cardIn = (bundle) => bundle.children[0].children[0].children[0];
 const bolts = (card) => card.children.filter((c) => c.classList.contains('age-under') || c.classList.contains('age-over'));
@@ -69,6 +71,40 @@ test('a card with both ages gets its bolt, its words and its tooltip; a card wit
   assert.equal(bolts(b).length, 0);
   assert.equal(b.attributes['data-tip'], undefined);
   assert.doesNotMatch(b.attributes['aria-label'], /Open/);
+});
+
+test('with the switch off there are no bolts, but the words and the tooltip stay', () => {
+  const { canvas, cards } = makeCanvas(storageOf(null), false);
+  canvas.show(boardOf([aged('a')]));
+  const a = cardIn(bundleOf(cards, 'a'));
+  assert.equal(bolts(a).length, 0);
+  assert.match(a.attributes['aria-label'], /Open 3 weeks/);
+  assert.equal(JSON.parse(a.attributes['data-tip']).length, 1);
+});
+
+test('ticking the switch draws every bolt at once with no card moving, and unticking removes them', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, cards } = makeCanvas(storage, false);
+  canvas.show(boardOf([aged('a'), aged('b')]));
+  env.runFrames();
+  const before = cardsOf(cards);
+  canvas.setBolts(true);
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2);
+  assert.equal(bolts(cardIn(bundleOf(cards, 'b'))).length, 2);
+  assert.deepEqual(cardsOf(cards), before, 'no card moved');
+  canvas.setBolts(false);
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 0);
+});
+
+test('a refresh with the switch on draws the bolts of the new board, and with it off draws none', () => {
+  const { canvas, cards } = makeCanvas(storageOf(null), false);
+  canvas.show(boardOf([aged('a')]));
+  canvas.setBolts(true);
+  canvas.show(boardOf([aged('a')]));
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2);
+  canvas.setBolts(false);
+  canvas.show(boardOf([aged('a')]));
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 0);
 });
 
 test('a refresh draws every bolt again, so the ages move on while the page is open', () => {

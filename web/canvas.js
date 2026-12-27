@@ -66,7 +66,7 @@ function outlineSpots(card, column, grow) {
 }
 
 // `centre` is the group placed in the middle; `storageKey` is where the saved places go. Both are set per view by the page.
-export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey }) {
+export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey, bolts = false }) {
   const store = createPositionStore(storage, storageKey);
   const saved = store.load();
   // Open tabs share one saved layout. `known` is each bundle's record as this tab has it, so it can tell what it has
@@ -368,11 +368,12 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   }
   // The bolts, words and tooltips of every card. The touching sides come from the places the layout has now, so this runs
   // only when the layout is at rest (settled) and after a board (show), never while a card is dragged or the view is zoomed.
+  // With the switch off no pads are worked out and no bolt is drawn; the words and tooltips are always set.
   function dressAges() {
     if (dragging) return;
-    const pads = touchPads(new Map([...cards.values()].map((card) => [card.id, cardRect(card)])));
+    const pads = bolts ? touchPads(new Map([...cards.values()].map((card) => [card.id, cardRect(card)]))) : new Map();
     const now = Date.now();
-    for (const card of cards.values()) dressCard(card.element, card.data, now, pads.get(card.id));
+    for (const card of cards.values()) dressCard(card.element, card.data, now, pads.get(card.id), bolts);
   }
   function startView() {
     if (viewSet || !items.size) return;
@@ -1025,5 +1026,13 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     paint('nodes');
   }
 
-  return { show, redraw: () => paint('nodes') }; // redraw: the hints re-read the reserved rectangle when its size changes
+  // redraw: the hints re-read the reserved rectangle when its size changes. setBolts: the Age Lightning switch, at once.
+  return {
+    show,
+    redraw: () => paint('nodes'),
+    setBolts: (on) => {
+      bolts = on;
+      dressAges();
+    },
+  };
 }

@@ -357,8 +357,8 @@ export function labelOf(node, now) {
 
 // Puts the card's bolt, its words and its tooltip in place for the time `now`. The canvas calls it when the layout is at rest,
 // after a refresh, so the ages move on while the page stays open. A card with no ages has none of the three.
-export function dressCard(card, node, now, pad) {
-  dressBolt(card, sharesOf(node, now), pad);
+export function dressCard(card, node, now, pad, bolts) {
+  dressBolt(card, bolts ? sharesOf(node, now) : null, pad);
   card.setAttribute('aria-label', labelOf(node, now));
   const line = ageLine(node, now);
   if (line) card.setAttribute('data-tip', JSON.stringify([line]));

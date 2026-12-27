@@ -20,6 +20,11 @@ test('the glow sits under the words and the bolt over the card edge: the card is
   assert.match(cards, /\.card \{ isolation: isolate; \}/);
 });
 
+test('the Age Lightning switch shows a focus ring when its box has keyboard focus', () => {
+  const status = readFileSync(new URL('../../web/css/status.css', import.meta.url), 'utf8');
+  assert.match(status, /\.board-chrome \.age-switch:has\(input:focus-visible\) \{\s*outline: 3px solid var\(--focus\)/);
+});
+
 test('the bolt and glow take their colours from theme tokens, never from a hex in the code', () => {
   assert.match(rule('.age-bolt'), /stroke: var\(--outline\)/);
   assert.match(rule('.age-glow'), /stroke: var\(--age-glow\)/);
