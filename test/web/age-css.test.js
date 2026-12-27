@@ -17,7 +17,7 @@ test('both bolt layers take no pointer, so the bolt never covers the words or ca
 test('the glow sits under the words and the bolt over the card edge: the card is its own stacking context', () => {
   assert.match(cards, /\.age-under \{ z-index: -1; \}/);
   assert.match(cards, /\.age-over \{ z-index: 1; \}/);
-  assert.match(cards, /\.card \{ isolation: isolate; \}/);
+  assert.match(cards, /\.age-lightning \.card \{ isolation: isolate; \}/, 'only while the switch is on');
 });
 
 test('the Age Lightning switch shows a focus ring when its box has keyboard focus', () => {

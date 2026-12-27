@@ -96,6 +96,16 @@ test('ticking the switch draws every bolt at once with no card moving, and untic
   assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 0);
 });
 
+test('the card is its own stacking context only while the switch is on', () => {
+  const { canvas, root } = makeCanvas(storageOf(null), false);
+  canvas.show(boardOf([aged('a')]));
+  assert.equal(root.classList.contains('age-lightning'), false);
+  canvas.setBolts(true);
+  assert.equal(root.classList.contains('age-lightning'), true);
+  canvas.setBolts(false);
+  assert.equal(root.classList.contains('age-lightning'), false);
+});
+
 test('a refresh with the switch on draws the bolts of the new board, and with it off draws none', () => {
   const { canvas, cards } = makeCanvas(storageOf(null), false);
   canvas.show(boardOf([aged('a')]));
@@ -157,5 +167,5 @@ test('a drag does not draw any bolt again, and the drop draws them at rest', () 
   assert.equal(boltOf(a), during, 'no bolt is drawn while the card is held');
   pointerUp(120, 450);
   env.runFrames();
-  assert.notEqual(boltOf(cardIn(bundleOf(cards, 'a'))), during, 'the bolt is drawn again when the drop settles');
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2, 'the bolts are still there when the drop settles');
 });

@@ -313,7 +313,7 @@
 
 /* The age bolt. Both layers take no pointer, so the bolt never covers the words or catches the mouse. The glow sits under the
    words (the card's own stacking context, below its in-flow content); the bolt sits over the card's edge. */
-.card { isolation: isolate; }
+.age-lightning .card { isolation: isolate; }
 .age-under, .age-over { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
 .age-under { z-index: -1; }
 .age-over { z-index: 1; }

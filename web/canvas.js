@@ -9,7 +9,7 @@ import {
 import { createMinimap } from './minimap.js';
 import { linkName, loopBow, loopRoom } from './links.js';
 import { createTip } from './tip.js';
-import { touchPads } from './bolt.js';
+import { measureBolt, touchPads } from './bolt.js';
 import { dressCard } from './cards.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -368,12 +368,16 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   }
   // The bolts, words and tooltips of every card. The touching sides come from the places the layout has now, so this runs
   // only when the layout is at rest (settled) and after a board (show), never while a card is dragged or the view is zoomed.
-  // With the switch off no pads are worked out and no bolt is drawn; the words and tooltips are always set.
+  // With the switch off no pads are worked out, nothing is measured and no bolt is drawn; the words and tooltips are always set.
   function dressAges() {
+    root.classList.toggle('age-lightning', bolts); // the card's own stacking context, only while bolts are drawn
     if (dragging) return;
-    const pads = bolts ? touchPads(new Map([...cards.values()].map((card) => [card.id, cardRect(card)]))) : new Map();
+    const list = [...cards.values()];
     const now = Date.now();
-    for (const card of cards.values()) dressCard(card.element, card.data, now, pads.get(card.id), bolts);
+    // Every read first, then every write: a read after a write makes the browser lay the page out again for each card.
+    const boxes = new Map(bolts ? list.map((card) => [card.id, measureBolt(card.element)]) : []);
+    const pads = bolts ? touchPads(new Map(list.map((card) => [card.id, cardRect(card)]))) : new Map();
+    for (const card of list) dressCard(card.element, card.data, now, pads.get(card.id), boxes.get(card.id) ?? null);
   }
   function startView() {
     if (viewSet || !items.size) return;

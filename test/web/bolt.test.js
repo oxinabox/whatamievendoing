@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from '../canvas/fake-dom.js';
-import { dressBolt, first, ribbon, touchPads, zigzag } from '../../web/bolt.js';
+import { dressBolt, first, measureBolt, ribbon, touchPads, zigzag } from '../../web/bolt.js';
 
 const W = 240, H = 150;
 const length = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
@@ -64,8 +64,9 @@ test('a bolt is two layers, one under the words and one over the edge, and the b
   card.size = { width: W, height: H };
   card.append(document.createElement('span'));
 
-  dressBolt(card, { open: 0.5, waiting: 0.25 });
-  dressBolt(card, { open: 0.5, waiting: 0.25 });
+  const box = { W, H, left: -3, top: -3 };
+  dressBolt(card, { open: 0.5, waiting: 0.25 }, undefined, box);
+  dressBolt(card, { open: 0.5, waiting: 0.25 }, undefined, box);
   const layers = card.children.filter((c) => c.classList.contains('age-under') || c.classList.contains('age-over'));
   assert.equal(layers.length, 2);
   assert.ok(card.children[0].classList.contains('age-under'));
@@ -80,9 +81,36 @@ test('a card with no bolt, or a first age of 0, has no layers at all', () => {
   globalThis.getComputedStyle = () => ({ borderLeftWidth: '3px', borderTopWidth: '3px' });
   const card = document.createElement('a');
   card.size = { width: W, height: H };
-  dressBolt(card, { open: 0.5, waiting: 0.5 });
-  dressBolt(card, null);
+  const box = { W, H, left: -3, top: -3 };
+  dressBolt(card, { open: 0.5, waiting: 0.5 }, undefined, box);
+  dressBolt(card, null, undefined, box);
   assert.equal(card.children.length, 0);
-  dressBolt(card, { open: 0, waiting: 0.5 });
+  dressBolt(card, { open: 0, waiting: 0.5 }, undefined, box);
   assert.equal(card.children.length, 0);
+});
+
+test('with the switch off there is no box, so no bolt is drawn whatever the ages are', () => {
+  installDom();
+  const card = document.createElement('a');
+  dressBolt(card, { open: 0.5, waiting: 0.5 }, undefined, null);
+  assert.equal(card.children.length, 0);
+});
+
+test('a card whose ages, touching sides and size have not changed is not drawn again', () => {
+  installDom();
+  const card = document.createElement('a');
+  const box = { W, H, left: -3, top: -3 };
+  dressBolt(card, { open: 0.5, waiting: 0.25 }, [2.5, 0, 0, 0], box);
+  const drawn = card.children[1];
+  dressBolt(card, { open: 0.5004, waiting: 0.2501 }, [2.5, 0, 0, 0], box);
+  assert.equal(card.children[1], drawn, 'the same layer is kept: the change is under a thousandth of a share');
+  dressBolt(card, { open: 0.5, waiting: 0.25 }, [0, 0, 0, 0], box);
+  assert.notEqual(card.children[1], drawn, 'a change of touching side is drawn');
+});
+
+test('measureBolt reads the size and the border of a card in one place', () => {
+  installDom();
+  globalThis.getComputedStyle = () => ({ borderLeftWidth: '2px', borderTopWidth: '1px' });
+  const card = { offsetWidth: 200, offsetHeight: 110 };
+  assert.deepEqual(measureBolt(card), { W: 200, H: 110, left: -2, top: -1 });
 });

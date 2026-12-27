@@ -87,13 +87,19 @@ export function ribbon(pts, width, tip = 26) {
   return `M${[...left, ...right.reverse()].map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`;
 }
 
-// An svg over the card's border box, as wide and high as the card itself. Append it to `layer`.
-export function sheet(layer, card, cls) {
+// A card's size and border, read in one go. Read every card's before drawing any: a read after a write makes the browser
+// lay the page out again, once per card.
+export function measureBolt(card) {
   const cs = getComputedStyle(card);
+  return { W: card.offsetWidth, H: card.offsetHeight, left: -parseFloat(cs.borderLeftWidth) || 0, top: -parseFloat(cs.borderTopWidth) || 0 };
+}
+
+// An svg over the card's border box, as wide and high as the card itself. Append it to `layer`.
+export function sheet(layer, box, cls) {
+  const { W, H } = box;
   const svg = layer.ownerDocument.createElementNS(SVG_NS, 'svg');
-  const W = card.offsetWidth, H = card.offsetHeight;
   for (const [k, v] of Object.entries({ class: cls, width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  Object.assign(svg.style, { position: 'absolute', overflow: 'visible', left: `${-parseFloat(cs.borderLeftWidth) || 0}px`, top: `${-parseFloat(cs.borderTopWidth) || 0}px` });
+  Object.assign(svg.style, { position: 'absolute', overflow: 'visible', left: `${box.left}px`, top: `${box.top}px` });
   layer.append(svg);
   const add = (tag, attrs) => {
     const e = layer.ownerDocument.createElementNS(SVG_NS, tag);
@@ -105,20 +111,24 @@ export function sheet(layer, card, cls) {
 }
 
 // Draws the bolt over a card, replacing what was drawn before. `shares` is { open, waiting } as sharesOf gives it, or null for
-// no bolt; `pad` is the card's touching sides. Both layers take no pointer, and the glow sits under the words.
-export function dressBolt(card, shares, pad = [0, 0, 0, 0]) {
+// no bolt; `pad` is the card's touching sides; `box` is measureBolt's reading, or null when the switch is off. Both layers
+// take no pointer, and the glow sits under the words. A card whose inputs did not change since last time is left alone.
+export function dressBolt(card, shares, pad = [0, 0, 0, 0], box = null) {
+  const key = JSON.stringify([shares && [Math.round(shares.open * 1000), Math.round(shares.waiting * 1000)], pad, box]);
+  if (card.ageKey === key) return;
+  card.ageKey = key;
   for (const layer of [...card.children].filter((c) => c.classList.contains('age-under') || c.classList.contains('age-over'))) layer.remove();
-  if (!shares || !(shares.open > 0)) return;
+  if (!box || !shares || !(shares.open > 0)) return;
   const under = card.ownerDocument.createElement('span');
   under.className = 'age-under';
   const over = card.ownerDocument.createElement('span');
   over.className = 'age-over';
   card.prepend(under);
   card.append(over);
-  const { add, W, H } = sheet(over, card, 'age-sheet');
+  const { add, W, H } = sheet(over, box, 'age-sheet');
   const line = first(zigzag({ W, H, pad }), shares.open);
   const w = shares.waiting;
-  sheet(under, card, 'age-sheet').add('polyline', {
+  sheet(under, box, 'age-sheet').add('polyline', {
     class: 'age-glow',
     points: line.map((p) => p.join()).join(' '),
     'stroke-width': 8 + 8 * w,
