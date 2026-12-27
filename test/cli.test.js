@@ -86,6 +86,13 @@ test('setup with no terminal says it needs one, and stops', async () => {
   assert.match(stderr, /needs a terminal/);
 });
 
+test('without git on the PATH the start says to install git, and stops before anything else', async () => {
+  const { code, stderr } = await runBin([], { env: { PATH: '/nonexistent-folder-for-test' } });
+  assert.equal(code, 1);
+  assert.match(stderr, /git is not installed/);
+  assert.doesNotMatch(stderr, /WHATAMIEVENDOING_ORG/);
+});
+
 test('a bad port is refused at once, with one sentence', async () => {
   const { code, stderr } = await runBin(['--port', '0']);
   assert.equal(code, 1);
