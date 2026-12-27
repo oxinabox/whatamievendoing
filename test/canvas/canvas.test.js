@@ -444,7 +444,8 @@ test('a second mouse button pressed during a drag: the primary release click is 
   pressAt(root, aCard, 1, 0, 450, 0);
   env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
   env.flush(16);
-  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 2, clientX: 90, clientY: 450, timeStamp: 12, target: aCard }));
+  // The real sequence: the right button goes down while the left is held, then the left is released first.
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 3, timeStamp: 12 }));
   env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 2, timeStamp: 14 }));
   assert.equal(clickAt(root, aCard, 15), true, 'the primary release while the drag is still on is swallowed');
   releaseAt(1, 90, 450, 20);
