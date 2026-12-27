@@ -9,6 +9,13 @@
   "bin": {
     "whatamievendoing": "bin/whatamievendoing.js"
   },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "licenses",
+    "config.json"
+  ],
   "scripts": {
     "start": "node bin/whatamievendoing.js",
     "test": "node --test",

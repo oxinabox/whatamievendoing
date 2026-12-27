@@ -179,7 +179,9 @@ async function start({ command, port, noOpen }) {
         say: console.log,
         current: { hasLinearKey: Boolean(process.env.LINEAR_API_KEY), orgName: settings.orgName },
         getToken: githubToken,
-        listOrgs: (token) => listOrgs({ token, fetch: globalThis.fetch }),
+        listOrgs: (token) => listOrgs({ token, fetch: globalThis.fetch }).catch((err) => {
+          throw new Error(`Could not list your GitHub organisations: ${err.message}. Check the login with \`gh auth status\`, or set a working GITHUB_TOKEN.`);
+        }),
         checkLinear: (apiKey) => fetchTeams({ apiKey, fetch: globalThis.fetch }),
       });
       await saveSetup({ paths, raw: config.raw, result });
