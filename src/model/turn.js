@@ -1,3 +1,5 @@
+import { readable } from './ages.js';
+
 // Whose turn a PR is: the reviewer's, the author's, CI's, or draft. The rules are in
 // docs/data-shapes.md under "Turn" and "Reviews". This replays the whole timeline, never filtering by time.
 
@@ -80,9 +82,6 @@ function replay(pr) {
   }
   return { state, changedAt, readyAt };
 }
-
-// A time as given, when it reads as a date; null otherwise, so a card gets no age rather than a wrong one.
-const readable = (at) => (typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null);
 
 // When the PR left draft (open age), and when its turn last changed (waiting age). A draft has neither.
 export function prAges(pr) {
