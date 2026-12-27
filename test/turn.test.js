@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
-import { prTurn } from '../src/model/turn.js';
+import { prAges, prTurn } from '../src/model/turn.js';
 
 const load = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 
@@ -18,9 +18,10 @@ const review = (minute, state, author = user('sam')) => ({
 const ready = (minute) => ({ __typename: 'ReadyForReviewEvent', createdAt: t(minute) });
 const convert = (minute) => ({ __typename: 'ConvertToDraftEvent', createdAt: t(minute) });
 const requested = (minute) => ({ __typename: 'ReviewRequestedEvent', createdAt: t(minute) });
-const pr = ({ timeline = [], pushes = [], ci = null, isDraft = false, mergeable, conflicts } = {}) => ({
+const pr = ({ timeline = [], pushes = [], ci = null, isDraft = false, mergeable, conflicts, createdAt = t(0) } = {}) => ({
   number: 1,
   isDraft,
+  createdAt,
   ci,
   mergeable,
   conflicts,
@@ -251,4 +252,52 @@ test('the turn of an approved conflict does not depend on the file list', () => 
   const withoutFiles = prTurn(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', conflicts: null }));
   assert.equal(withFiles.turn, 'author');
   assert.equal(withoutFiles.turn, 'author');
+});
+
+// ---- ages: when the PR left draft, and when its turn last changed ----
+
+test('a PR that was never a draft is open since createdAt, and waiting since then until its turn changes', () => {
+  const fresh = prAges(pr({ createdAt: t(0) }));
+  assert.deepEqual(fresh, { openSince: t(0), waitingSince: t(0) });
+});
+
+test('a draft has no ages at all', () => {
+  assert.deepEqual(prAges(pr({ isDraft: true, createdAt: t(0) })), { openSince: null, waitingSince: null });
+});
+
+test('a PR that was a draft is open since its last ready for review, and waiting since then', () => {
+  const ages = prAges(pr({ timeline: [ready(5)], createdAt: t(0) }));
+  assert.deepEqual(ages, { openSince: t(5), waitingSince: t(5) });
+});
+
+test('open age uses the last ready for review, after a draft again', () => {
+  const ages = prAges(pr({ timeline: [ready(2), convert(4), ready(6)], createdAt: t(0) }));
+  assert.equal(ages.openSince, t(6));
+});
+
+test('waiting age restarts when the reviewer answers, and when the author pushes', () => {
+  assert.equal(prAges(pr({ timeline: [requested(1), review(7, 'CHANGES_REQUESTED', user('kim'))] })).waitingSince, t(7));
+  assert.equal(prAges(pr({ timeline: [review(2, 'CHANGES_REQUESTED', user('kim'))], pushes: [t(8)] })).waitingSince, t(8));
+});
+
+test('an event that does not change the turn does not restart waiting age', () => {
+  const ages = prAges(pr({ timeline: [requested(9)], createdAt: t(0) }));
+  assert.equal(ages.waitingSince, t(0));
+});
+
+test('CI results never restart waiting age', () => {
+  const ages = prAges(pr({ timeline: [requested(1)], ci: 'FAILURE', createdAt: t(0) }));
+  assert.equal(ages.waitingSince, t(0));
+});
+
+test('an approved PR is waiting since its approval, and keeps that time when it conflicts', () => {
+  const approved = prAges(pr({ timeline: approvedTimeline, ci: 'SUCCESS', createdAt: t(0) }));
+  const conflicting = prAges(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', createdAt: t(0) }));
+  assert.equal(approved.waitingSince, conflicting.waitingSince);
+  assert.notEqual(approved.waitingSince, t(0));
+});
+
+test('a missing or unreadable time gives no age, never a wrong one', () => {
+  assert.deepEqual(prAges(pr({ createdAt: null })), { openSince: null, waitingSince: null });
+  assert.deepEqual(prAges(pr({ createdAt: 'not a time' })), { openSince: null, waitingSince: null });
 });

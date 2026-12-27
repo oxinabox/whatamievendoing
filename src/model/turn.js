@@ -65,16 +65,40 @@ function ciTurn(ci) {
   return 'ready';
 }
 
-export function prTurn(pr) {
-  const reviews = reviewList(pr);
-  if (pr.isDraft) return { turn: 'draft', approved: false, reviews };
-
+// The state after the whole timeline, the time the state last changed (null if it never did), and the last ready for review.
+function replay(pr) {
   const events = replayEvents(pr);
   // A PR starts as a draft only when its first draft-toggle event is "ready for review".
   const firstToggle = events.find((e) => e.kind === 'ready' || e.kind === 'convert');
   let state = firstToggle?.kind === 'ready' ? 'draft' : 'reviewer';
-  for (const { kind } of events) state = NEXT[state]?.[kind] ?? state;
+  let changedAt = null, readyAt = null;
+  for (const { kind, at } of events) {
+    if (kind === 'ready') readyAt = at;
+    const next = NEXT[state]?.[kind] ?? state;
+    if (next !== state) changedAt = at;
+    state = next;
+  }
+  return { state, changedAt, readyAt };
+}
 
+// A time as given, when it reads as a date; null otherwise, so a card gets no age rather than a wrong one.
+const readable = (at) => (typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null);
+
+// When the PR left draft (open age), and when its turn last changed (waiting age). A draft has neither.
+export function prAges(pr) {
+  if (pr.isDraft) return { openSince: null, waitingSince: null };
+  const { changedAt, readyAt } = replay(pr);
+  const openSince = readable(readyAt ?? pr.createdAt);
+  // CI does not change the turn, so it never restarts this. Before any change, waiting is as old as open.
+  const waitingSince = changedAt === null ? openSince : readable(changedAt);
+  return { openSince, waitingSince };
+}
+
+export function prTurn(pr) {
+  const reviews = reviewList(pr);
+  if (pr.isDraft) return { turn: 'draft', approved: false, reviews };
+
+  const { state } = replay(pr);
   const approved = state === 'approved';
   // An approved PR that conflicts cannot be merged as it is, so it waits for its author whatever CI says.
   // Only GitHub's answer counts here: UNKNOWN and a missing answer are no conflict.
