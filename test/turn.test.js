@@ -285,9 +285,11 @@ test('an event that does not change the turn does not restart waiting age', () =
   assert.equal(ages.waitingSince, t(0));
 });
 
-test('CI results never restart waiting age', () => {
-  const ages = prAges(pr({ timeline: [requested(1)], ci: 'FAILURE', createdAt: t(0) }));
-  assert.equal(ages.waitingSince, t(0));
+test('CI results never restart waiting age, pending, failing or passing', () => {
+  for (const ci of ['PENDING', 'FAILURE', 'SUCCESS']) {
+    const ages = prAges(pr({ timeline: [requested(1)], ci, createdAt: t(0) }));
+    assert.equal(ages.waitingSince, t(0), ci);
+  }
 });
 
 test('an approved PR is waiting since its approval, and keeps that time when it conflicts', () => {
