@@ -16,6 +16,7 @@ const MIN_K = 0.1, MAX_K = 2;
 const EDGE = 56, EDGE_SPEED = 14; // px band at each edge that pans a dragged bundle, px per frame
 const ARROW = 70;
 const SLOP = 4; // px a press may move before it counts as a drag
+const HOLD = 400; // ms a press on a card may be held before its link never opens
 const LAYOUT_MS = 4; // layout work per frame; drawing gets the rest of the 8 ms
 const CONTROLS = { right: 210, top: 190 }; // px the zoom buttons and the minimap take at the top right
 const HINT = { inset: 0, height: 24, char: 6.4, pad: 16 }; // edge hints: flush with the screen, 12 px text
@@ -88,7 +89,8 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   let drawnK = null; // the zoom the cards, blobs and links were last drawn at
   let viewShown = null; // the view the tooltip was last closed for: a change of it closes the tooltip
   let hoverId = null, focusId = null; // card ids
-  let dropped = false; // a press that moved: the click that ends it is swallowed
+  let dropped = false; // a drag or a pan that moved: its click is swallowed, until the next press
+  let pressedAt = null; // when the press on a card began: a click after HOLD ms is swallowed
   let gesture = null; // the drag or pan in progress: { nodeId, cancel() }
   let edgeTick = null; // set while a dragged bundle is at the edge of the screen
   let anim = null, glideV = null;
@@ -487,9 +489,9 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     scheduleSave();
   }
 
+  // No timer: a release can arrive late (after a lost one), so the flag lasts until the next press.
   function swallowClick() {
     dropped = true;
-    setTimeout(() => { dropped = false; }, 0); // the click that ends a press comes at once, or not at all
   }
 
   // Background press: pans at once. A press that moves past SLOP swallows the click that ends it, so a pan
@@ -597,8 +599,9 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       dragging = false;
       item.element.classList.remove('dragging');
       root.classList.remove('dragging');
+      swallowClick();
       if (cancelled) layout.cancel(n);
-      else { swallowClick(); layout.release(n); }
+      else layout.release(n);
       applyPending();
       paint('nodes');
     };
@@ -651,8 +654,9 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       if (!moved) return;
       dragging = false;
       root.classList.remove('dragging');
+      swallowClick();
       if (cancelled) layout.cancelBlob();
-      else { swallowClick(); layout.releaseBlob(); }
+      else layout.releaseBlob();
       applyPending();
       paint('nodes');
     };
@@ -676,6 +680,8 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
 
   root.addEventListener('pointerdown', (e) => {
     tip.hide(); // any press (a drag, a pan, a middle button, Space) closes the tooltip
+    dropped = false; // a new press: an earlier drag's click is not swallowed, even if this press is on a control
+    pressedAt = null;
     if ((e.button !== 0 && e.button !== 1) || e.target.closest?.(CONTROL)) return;
     if (e.button === 1) e.preventDefault(); // the middle button pans; it does not scroll the page
     stopMotion();
@@ -684,13 +690,17 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     const panning = e.button === 1 || spaceDown;
     const item = panning ? null : bundleOf(e.target);
     const blob = panning || item ? null : e.target.closest?.('[data-blob]');
+    if (item) pressedAt = e.timeStamp;
     if (item) gesture = bundleGesture(e, item);
     else if (blob) gesture = blobGesture(e, blob.getAttribute('data-blob'));
     else gesture = panGesture(e);
   });
+  // A card's link does not open after a drag, or after a press held HOLD ms (Ctrl-click keeps its own rule). A keyboard
+  // Enter (detail 0) is never swallowed.
   root.addEventListener('click', (e) => {
-    if (!dropped) return;
-    dropped = false;
+    if (e.detail === 0) return;
+    const held = pressedAt !== null && !e.ctrlKey && e.timeStamp - pressedAt >= HOLD;
+    if (!dropped && !held) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);

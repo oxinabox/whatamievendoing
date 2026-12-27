@@ -334,10 +334,114 @@ test('the click that ends a drag is swallowed, and a later click is not', async 
   const ending = new FakeEvent('click', { target: aCard });
   root.dispatchEvent(ending);
   assert.equal(ending.defaultPrevented, true, 'the click that ends the drag is swallowed');
-  await new Promise((r) => setTimeout(r, 5));
-  const later = new FakeEvent('click', { target: aCard });
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 0, clientX: 90, clientY: 450, timeStamp: 40, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 90, clientY: 450, timeStamp: 45 }));
+  const later = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 45 });
   root.dispatchEvent(later);
-  assert.equal(later.defaultPrevented, false, 'a later click on the card works');
+  assert.equal(later.defaultPrevented, false, 'a click after a new press on the card works');
+});
+
+test('a card held 400 ms does not open its link, moved or not; a quick click and a held Ctrl click still do', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 0, clientY: 450, timeStamp: 600 }));
+  const held = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 600 });
+  root.dispatchEvent(held);
+  assert.equal(held.defaultPrevented, true, 'a card held 400 ms does not open its link');
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 0, clientX: 0, clientY: 450, timeStamp: 700, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 0, clientY: 450, timeStamp: 750 }));
+  const quick = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 750 });
+  root.dispatchEvent(quick);
+  assert.equal(quick.defaultPrevented, false, 'a quick click opens the link');
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 3, button: 0, clientX: 0, clientY: 450, timeStamp: 800, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 3, clientX: 0, clientY: 450, timeStamp: 1300 }));
+  const ctrl = new FakeEvent('click', { target: aCard, detail: 1, ctrlKey: true, timeStamp: 1300 });
+  root.dispatchEvent(ctrl);
+  assert.equal(ctrl.defaultPrevented, false, 'a held Ctrl click opens the link, as it does today');
+});
+
+test('a cancelled drag is not followed by its link either', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointercancel', { pointerId: 1, timeStamp: 20 }));
+  const ending = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 25 });
+  root.dispatchEvent(ending);
+  assert.equal(ending.defaultPrevented, true, 'the click that ends a cancelled drag is swallowed');
+});
+
+test('a release lost mid-drag still swallows the click that comes after it', async () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 0, timeStamp: 15 }));
+  await new Promise((r) => setTimeout(r, 5));
+  const late = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 30 });
+  root.dispatchEvent(late);
+  assert.equal(late.defaultPrevented, true, 'the click after a lost release is swallowed');
+});
+
+test('the click that ends a drag is swallowed however late it comes, until the next press', async () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  await new Promise((r) => setTimeout(r, 50));
+  const late = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 80 });
+  root.dispatchEvent(late);
+  assert.equal(late.defaultPrevented, true, 'a click 50 ms after the drop is still swallowed');
+});
+
+test('Enter on a card is never swallowed, even right after a drag', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  const enter = new FakeEvent('click', { target: aCard, detail: 0, timeStamp: 30 });
+  root.dispatchEvent(enter);
+  assert.equal(enter.defaultPrevented, false, 'a keyboard Enter opens the link');
+});
+
+test('a control held down works as it does, and a press on it after a drag is not swallowed', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  const button = env.document.createElement('button');
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 0, clientX: 10, clientY: 10, timeStamp: 100, target: button }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 10, clientY: 10, timeStamp: 1100 }));
+  const click = new FakeEvent('click', { target: button, detail: 1, timeStamp: 1100 });
+  root.dispatchEvent(click);
+  assert.equal(click.defaultPrevented, false, 'a held control is clicked as it was, not swallowed');
 });
 
 test('a press that does not move is a plain click, not swallowed', () => {
