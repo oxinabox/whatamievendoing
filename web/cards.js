@@ -1,6 +1,8 @@
 /* global document */
 // One card per board node. A card is drawn from its node alone: no position, no listeners.
 // Text from outside is only ever set as text, and only http(s) URLs become links.
+import { ageLine, sharesOf } from './age.js';
+import { dressBolt } from './bolt.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -345,6 +347,22 @@ function fillBranch(card, node) {
   const badges = el('span', 'badges');
   if (ci.cls) badges.append(stateIcon(ci.cls, ci.icon, ciLines(ci, node.checks)));
   card.append(head('Branch', shortRepo(node.repo), null, node.repo), el('span', 'card-title mono', node.title), meta, badges);
+}
+
+// What a screen reader hears for the card: its name, then the two ages in words when it has them.
+export function labelOf(node, now) {
+  const ages = ageLine(node, now);
+  return ages ? `${cardName(node)} ${ages}.` : cardName(node);
+}
+
+// Puts the card's bolt, its words and its tooltip in place for the time `now`. The canvas calls it when the layout is at rest,
+// after a refresh, so the ages move on while the page stays open. A card with no ages has none of the three.
+export function dressCard(card, node, now, pad) {
+  dressBolt(card, sharesOf(node, now), pad);
+  card.setAttribute('aria-label', labelOf(node, now));
+  const line = ageLine(node, now);
+  if (line) card.setAttribute('data-tip', JSON.stringify([line]));
+  else card.removeAttribute('data-tip');
 }
 
 let detailSeq = 0;

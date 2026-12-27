@@ -9,6 +9,8 @@ import {
 import { createMinimap } from './minimap.js';
 import { linkName, loopBow, loopRoom } from './links.js';
 import { createTip } from './tip.js';
+import { touchPads } from './bolt.js';
+import { dressCard } from './cards.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_FOLLOW_K = 0.9; // a followed link ends at this zoom or more, so the titles stay readable
@@ -362,6 +364,15 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     if (placing) { placing = false; revealing = true; }
     startView();
     persist(dragged);
+    dressAges();
+  }
+  // The bolts, words and tooltips of every card. The touching sides come from the places the layout has now, so this runs
+  // only when the layout is at rest (settled) and after a board (show), never while a card is dragged or the view is zoomed.
+  function dressAges() {
+    if (dragging) return;
+    const pads = touchPads(new Map([...cards.values()].map((card) => [card.id, cardRect(card)])));
+    const now = Date.now();
+    for (const card of cards.values()) dressCard(card.element, card.data, now, pads.get(card.id));
   }
   function startView() {
     if (viewSet || !items.size) return;
@@ -1010,6 +1021,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     }
     if (!layout.busy()) startView();
     persist(); // every board is saved as soon as it is placed: an older save learns its groups at its first opening
+    dressAges(); // a refresh redraws every age, so they move on while the page is open
     paint('nodes');
   }
 

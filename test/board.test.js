@@ -693,3 +693,14 @@ test('a snapshot saved before the ages existed builds with no ages on any ticket
   assert.ok(built.nodes.filter((n) => n.kind === 'ticket').every((n) => n.openSince === null && n.waitingSince === null));
   assert.ok(built.nodes.some((n) => n.kind === 'ticket'));
 });
+
+test('the team view has the same ages as the me view, for the same card', () => {
+  const changed = JSON.parse(JSON.stringify(linear));
+  issueOf(changed.data.issues.nodes, 'ROCK-110').createdAt = '2026-12-01T09:00:00.000Z';
+  issueOf(changed.data.issues.nodes, 'ROCK-110').history = { nodes: [] };
+  const both = buildBoardViews({ github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views;
+  for (const id of ['ticket:ROCK-110', 'pr:acme/rocket#105']) {
+    const me = find(both.me.nodes, (n) => n.id === id, id), team = find(both.team.nodes, (n) => n.id === id, id);
+    assert.deepEqual([team.openSince, team.waitingSince], [me.openSince, me.waitingSince], id);
+  }
+});

@@ -1,3 +1,4 @@
+/* global getComputedStyle */
 // The sticker bolt (the person's pick): one flat, fat zigzag round a card's edge, with a navy outline. Its length is the open
 // age, its colour the waiting age, and a violet glow grows behind it. Everything is in px of the card's border box, starting
 // at the top left corner and running clockwise, so the card's size and zoom never change it.
