@@ -10,7 +10,7 @@ import { buildBoard } from '../../src/model/board.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8'));
 // The server sends every view. The page shows the one its address asks for.
-const served = buildBoard({
+const served = buildBoard({ orgName: 'Example',
   github: load('github'), linear: load('linear'), errors: { github: null, linear: null }, now: '2026-12-22T09:20:00.000Z',
 });
 const settle = () => new Promise((done) => setImmediate(done));

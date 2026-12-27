@@ -1,4 +1,5 @@
 // Reads the active cycle and its tickets from Linear's GraphQL API. Sends queries only, never a mutation.
+import { existsSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { checkShape, checkSnapshot, pageRule, pick, readLinear, schema } from './linear.js';
 
@@ -18,9 +19,15 @@ const NESTED = {
 // `after` is given only on the follow-up call for one issue's list.
 const connection = (name, after = '') => `${name}(first: ${NESTED[name].first}${after}) { pageInfo { hasNextPage endCursor } nodes { ${NESTED[name].fields} } }`;
 
-const CYCLE_QUERY = `query Cycle {
+// The filter is a variable: the active cycle, of one team when the setting names it.
+const CYCLE_QUERY = `query Cycle($filter: CycleFilter) {
   viewer { id }
-  cycles(first: 1, filter: { isActive: { eq: true } }) { nodes { id name number startsAt endsAt } }
+  cycles(first: 1, filter: $filter) { nodes { id name number startsAt endsAt } }
+}`;
+
+// The teams the key's owner is in, for the setup and for choosing the team. One page is enough for a person.
+const TEAMS_QUERY = `query Teams {
+  viewer { teams(first: 100) { nodes { key name } } }
 }`;
 
 // Only the tickets of the one cycle the snapshot names, so the page and its tickets always match.
@@ -98,7 +105,8 @@ const cleanError = (err, key) => {
   return out;
 };
 
-async function readSnapshot(apiKey, fetch, now) {
+// One GraphQL caller for a key. Its errors are already readable, and the key is not in them.
+function graphqlFor(apiKey, fetch, now) {
   // Retries network failures and 5xx answers. Other answers are final.
   async function send(query, variables) {
     for (let attempt = 0; ; attempt += 1) {
@@ -141,6 +149,11 @@ async function readSnapshot(apiKey, fetch, now) {
     if (!body?.data) throw new Error('Linear answer had no data');
     return body.data;
   }
+  return graphql;
+}
+
+async function readSnapshot(apiKey, fetch, now, teamKey) {
+  const graphql = graphqlFor(apiKey, fetch, now);
 
   // A nested list can hold more than its first page, so the rest is read for that one issue.
   async function allNested(issue) {
@@ -150,10 +163,12 @@ async function readSnapshot(apiKey, fetch, now) {
     }
   }
 
-  const { viewer, cycles } = await graphql(CYCLE_QUERY);
+  const filter = teamKey ? { isActive: { eq: true }, team: { key: { eq: teamKey } } } : { isActive: { eq: true } };
+  const { viewer, cycles } = await graphql(CYCLE_QUERY, { filter });
   // A null node is a malformed answer, not an empty list, so only an empty list means no cycle.
   if (Array.isArray(cycles?.nodes) && cycles.nodes.length === 0) {
-    throw Object.assign(new Error('Linear has no active cycle right now.'), { code: 'no-active-cycle' });
+    const message = teamKey ? `Team ${teamKey} has no active cycle right now.` : 'Linear has no active cycle right now.';
+    throw Object.assign(new Error(message), { code: 'no-active-cycle' });
   }
   const cycle = named(cycles?.nodes?.[0]);
   checkShape('Linear answer', cycle, schema.data.cycle, 'the cycle');
@@ -171,10 +186,25 @@ async function readSnapshot(apiKey, fetch, now) {
   return snapshot;
 }
 
-export async function fetchLinear({ apiKey, fetch = globalThis.fetch, now = Date.now }) {
+export async function fetchLinear({ apiKey, teamKey, fetch = globalThis.fetch, now = Date.now }) {
   if (!apiKey) throw new Error('No Linear API key. Set LINEAR_API_KEY to a personal API key from Linear.');
   try {
-    return await readSnapshot(apiKey, fetch, now);
+    return await readSnapshot(apiKey, fetch, now, teamKey);
+  } catch (err) {
+    throw cleanError(err, apiKey);
+  }
+}
+
+// The teams the key's owner is in, as { key, name }. One small query, which also checks the key.
+export async function fetchTeams({ apiKey, fetch = globalThis.fetch, now = Date.now }) {
+  if (!apiKey) throw new Error('No Linear API key. Set LINEAR_API_KEY to a personal API key from Linear.');
+  try {
+    const { viewer } = await graphqlFor(apiKey, fetch, now)(TEAMS_QUERY);
+    const nodes = viewer?.teams?.nodes;
+    if (!Array.isArray(nodes) || !nodes.every((team) => typeof team?.key === 'string' && typeof team?.name === 'string')) {
+      throw new Error('Linear answer has the wrong shape: the teams are missing or have the wrong type');
+    }
+    return nodes.map(({ key, name }) => ({ key, name }));
   } catch (err) {
     throw cleanError(err, apiKey);
   }
@@ -184,16 +214,20 @@ export async function fetchLinear({ apiKey, fetch = globalThis.fetch, now = Date
 // is thrown and never replaced by the file, so the store keeps its last good data and shows the error.
 // No active cycle is not a failure: it resolves to a snapshot with a notice and no data, dated when Linear answered.
 // After a rate limit it does not ask Linear again until Retry-After has passed (five minutes when Linear sends none).
-export function createLinearLoader({ apiKey, staticPath, fetch = globalThis.fetch, now = Date.now }) {
+export function createLinearLoader({ apiKey, teamKey, staticPath, fetch = globalThis.fetch, now = Date.now }) {
   const key = apiKey?.trim();
   let retryAt = 0;
   return async function loadLinear() {
+    // Linear is optional: with no key and no saved file, the board shows GitHub only, with a notice.
+    if (!key && !existsSync(staticPath)) {
+      return { fetchedAt: new Date(now()).toISOString(), source: 'none', notice: 'Linear is not set up. Run `whatamievendoing setup` to add a key.' };
+    }
     if (!key) return readLinear({ path: staticPath });
     if (now() < retryAt) {
       throw new Error(`Linear is rate limiting this key. Not asking again before ${new Date(retryAt).toISOString()}.`);
     }
     try {
-      return await fetchLinear({ apiKey: key, fetch, now });
+      return await fetchLinear({ apiKey: key, teamKey, fetch, now });
     } catch (err) {
       if (err.code === 'no-active-cycle') return { fetchedAt: new Date(now()).toISOString(), source: 'linear-api', notice: err.message };
       if (err.code === 'rate-limited') retryAt = now() + err.retryAfterSeconds * 1000;

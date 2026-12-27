@@ -36,7 +36,7 @@ const inProgress = { name: 'In Progress', type: 'started' };
 const inReview = { name: 'In Review', type: 'started' };
 const done = { name: 'Done', type: 'completed' };
 
-test('mine, no ticket in the cycle: My Other CBH PRs, with the repo as subgroup', () => {
+test('mine, no ticket in the cycle: My Other Example PRs, with the repo as subgroup', () => {
   const b = bundle({ prs: [pr({ author: { login: 'me-user' }, repository: { nameWithOwner: 'acme/engine' } })] });
   assert.deepEqual(chooseGroup(b), { group: 'my-other-prs', subgroup: 'acme/engine' });
 });
@@ -251,7 +251,7 @@ const team = (b) => chooseTeamGroup(b);
 const teamOf = (fields) => team(bundle(fields));
 const withPrs = (t) => ({ tickets: [t], prs: t.prs });
 
-test('team arrow: no ticket in the cycle, and an open PR: Other CBH PRs, with the repo as subgroup', () => {
+test('team arrow: no ticket in the cycle, and an open PR: Other Example PRs, with the repo as subgroup', () => {
   const b = bundle({ prs: [pr({ repository: { nameWithOwner: 'acme/engine' } })] });
   assert.deepEqual(team(b), { group: 'team-other-prs', subgroup: 'acme/engine' });
 });

@@ -7,13 +7,13 @@ import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 import { createLinearLoader } from '../src/sources/linear-api.js';
 import { readLinear } from '../src/sources/linear.js';
-import { linearSource } from '../src/linear-source.js';
+import { linearSource, loadEnv } from '../src/linear-source.js';
 import { createStore } from '../src/store.js';
 import { buildBoard as buildBoardViews } from '../src/model/board.js';
 
 // The store keeps what its build returns. These tests read the me view, as the board had it before the team view.
 const buildBoard = (args) => {
-  const { views, ...rest } = buildBoardViews(args);
+  const { views, ...rest } = buildBoardViews({ orgName: 'Example', ...args });
   return { ...rest, ...views.me };
 };
 
@@ -294,6 +294,7 @@ test('linearSource: the environment wins over .env, and .env fills in what the e
   process.env.LINEAR_API_KEY = 'made-up-env-key';
   const root = await tempRoot(t, { '.env': 'LINEAR_API_KEY=made-up-file-key\nWHATAMIEVENDOING_ORG=made-up-org\n' });
   const fake = fakeLinear();
+  loadEnv(pathsIn(root));
   await linearSource({ paths: pathsIn(root), fetch: fake.fetch })();
   assert.equal(fake.keys[0], 'made-up-env-key');
   assert.equal(process.env.WHATAMIEVENDOING_ORG, 'made-up-org');
@@ -303,6 +304,7 @@ test('linearSource: a missing .env is fine, and with no key the saved file in da
   isolateEnv(t, ['LINEAR_API_KEY', 'WHATAMIEVENDOING_ORG']);
   const root = await tempRoot(t, { 'data/linear.json': await readFile(fixturePath, 'utf8') });
   const fake = fakeLinear();
+  loadEnv(pathsIn(root));
   assert.deepEqual(await linearSource({ paths: pathsIn(root), fetch: fake.fetch })(), await readLinear({ path: fixturePath }));
   assert.equal(fake.calls, 0);
 });
@@ -311,6 +313,7 @@ test('linearSource: with a key in .env, the live tickets are used, not the saved
   isolateEnv(t, ['LINEAR_API_KEY', 'WHATAMIEVENDOING_ORG']);
   const root = await tempRoot(t, { '.env': `LINEAR_API_KEY=${KEY}\n`, 'data/linear.json': await readFile(fixturePath, 'utf8') });
   const fake = fakeLinear();
+  loadEnv(pathsIn(root));
   assert.equal((await linearSource({ paths: pathsIn(root), fetch: fake.fetch })()).source, 'linear-api');
   assert.equal(fake.keys[0], KEY);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchLinear } from '../src/sources/linear-api.js';
+import { createLinearLoader, fetchLinear, fetchTeams } from '../src/sources/linear-api.js';
 import { checkShape } from '../src/sources/linear.js';
 
 const KEY = 'key-not-real-0000';
@@ -148,7 +148,8 @@ test('the cycle is asked for as the active one, and the tickets are asked for th
 
   await fetchLinear({ apiKey: KEY, fetch });
 
-  assert.match(calls[0].body.query, /cycles\(first: 1, filter: \{ isActive: \{ eq: true \} \}\)/);
+  assert.match(calls[0].body.query, /cycles\(first: 1, filter: \$filter\)/);
+  assert.deepEqual(calls[0].body.variables, { filter: { isActive: { eq: true } } });
   const query = calls[1].body.query;
   assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ id: \{ eq: \$cycleId \} \} \}\)/);
   assert.deepEqual(calls[1].body.variables, { after: null, cycleId: 'cyc_42' });
@@ -273,6 +274,41 @@ test('a description longer than 240 characters is cut to 240', async () => {
   const { fetch } = scripted([cyclesAnswer(), issuesAnswer([issueNode(1, { description: 'x'.repeat(300) })])]);
   const snapshot = await fetchLinear({ apiKey: KEY, fetch });
   assert.equal(snapshot.data.issues.nodes[0].description.length, 240);
+});
+
+test('with a team key, the active cycle is asked for that team only', async () => {
+  const { fetch, calls } = scripted([cyclesAnswer(), issuesAnswer([])]);
+  await fetchLinear({ apiKey: KEY, fetch, teamKey: 'ROCK' });
+  assert.deepEqual(calls[0].body.variables, { filter: { isActive: { eq: true }, team: { key: { eq: 'ROCK' } } } });
+});
+
+test('a team with no active cycle gives a notice that names the team', async () => {
+  const { fetch } = scripted([cyclesAnswer([])]);
+  const loader = createLinearLoader({ apiKey: KEY, staticPath: '/nowhere/linear.json', fetch, teamKey: 'ROCK' });
+  const snapshot = await loader();
+  assert.equal(snapshot.source, 'linear-api');
+  assert.match(snapshot.notice, /ROCK/);
+  assert.equal(snapshot.data, undefined);
+});
+
+test('fetchTeams gives the key owner\'s teams, as key and name', async () => {
+  const { fetch, calls } = scripted([data({ viewer: { teams: conn([{ key: 'ROCK', name: 'Rocket', extra: 1 }, { key: 'OPS', name: 'Ops' }]) } })]);
+  assert.deepEqual(await fetchTeams({ apiKey: KEY, fetch }), [{ key: 'ROCK', name: 'Rocket' }, { key: 'OPS', name: 'Ops' }]);
+  assert.match(calls[0].body.query, /teams/);
+  assert.doesNotMatch(calls[0].body.query, /mutation/);
+});
+
+test('fetchTeams with a bad key gives the readable error, and the key is not in it', async () => {
+  const { fetch } = scripted([reply(401, {})]);
+  await assert.rejects(fetchTeams({ apiKey: KEY, fetch }), (err) => /did not accept the API key/.test(err.message)
+    && !err.message.includes(KEY));
+});
+
+test('with no key and no saved file, the board gets a notice, not an error', async () => {
+  const loader = createLinearLoader({ apiKey: '', staticPath: '/nowhere/linear.json', fetch: null });
+  const snapshot = await loader();
+  assert.equal(snapshot.source, 'none');
+  assert.match(snapshot.notice, /whatamievendoing setup/);
 });
 
 test('no active cycle throws a readable error with a code the caller can read', async () => {

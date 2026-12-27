@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { URL } from 'node:url';
 import { buildBoard } from '../src/model/board.js';
-import { NOTHING_HIDDEN, readHidden } from '../src/hidden-labels.js';
+import { NOTHING_HIDDEN } from '../src/hidden-labels.js';
+import { readConfig } from '../src/config.js';
 
 const github = JSON.parse(await readFile(new URL('./fixtures/github.json', import.meta.url), 'utf8'));
 const tempDir = await mkdtemp(join(tmpdir(), 'board-hidden-'));
@@ -16,7 +17,7 @@ async function hiding({ hiddenLabels = [], hiddenLabelGroups = [] }) {
   written += 1;
   const path = join(tempDir, `config-${written}.json`);
   await writeFile(path, JSON.stringify({ hiddenLabels, hiddenLabelGroups }));
-  return readHidden({ path });
+  return (await readConfig({ path })).hidden;
 }
 
 const NOW = '2026-12-24T10:00:00.000Z';
@@ -55,6 +56,7 @@ const build = (nodes, hidden, githubSnapshot = null) => buildBoard({
   errors: { github: null, linear: null },
   now: NOW,
   hidden,
+  orgName: 'Example',
 });
 
 // The labels the ticket with this identifier shows, in one view.

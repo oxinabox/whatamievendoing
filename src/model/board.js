@@ -3,19 +3,20 @@ import { findStacks } from './stacks.js';
 import { chooseGroup, chooseTeamGroup, isFinished } from './grouping.js';
 import { NOTHING_HIDDEN, nameKey } from '../hidden-labels.js';
 
-const GROUPS = [
+// The group titles name the organisation with its short name, orgName.
+const groupsFor = (orgName) => [
   { id: 'my-in-progress', title: 'My Inprogress/TODO' },
   { id: 'my-in-review', title: 'My stuff in review' },
   { id: 'could-review', title: 'Could review' },
   { id: 'could-pick-up', title: 'Could pick up' },
-  { id: 'my-other-prs', title: 'My Other CBH PRs' },
+  { id: 'my-other-prs', title: `My Other ${orgName} PRs` },
   { id: 'my-done', title: 'My Done' },
 ];
-const TEAM_GROUPS = [
+const teamGroupsFor = (orgName) => [
   { id: 'team-in-progress', title: 'In Progress/TODO' },
   { id: 'team-in-review', title: 'In Review' },
   { id: 'team-sprint-backlog', title: 'Sprint backlog' },
-  { id: 'team-other-prs', title: 'Other CBH PRs' },
+  { id: 'team-other-prs', title: `Other ${orgName} PRs` },
   { id: 'team-done', title: 'Done' },
 ];
 const rankOf = (order) => (n) => (n.group === null ? order.size : order.get(n.group));
@@ -378,7 +379,8 @@ function buildView(shared, { groups, choose, who }) {
 
 // The bundles, turns and stacks are worked out once. Each view then groups them: the me view and the team view differ only
 // in the grouping and in who counts as mine.
-export function buildBoard({ github, linear, errors, now, hidden = NOTHING_HIDDEN }) {
+export function buildBoard({ github, linear, errors, now, hidden = NOTHING_HIDDEN, orgName }) {
+  if (!orgName) throw new Error('buildBoard needs orgName, the short name of the organisation for the group titles.');
   const viewer = {
     id: linear?.data ? linear.data.viewer.id : null,
     login: github ? github.viewer.login : null,
@@ -402,8 +404,8 @@ export function buildBoard({ github, linear, errors, now, hidden = NOTHING_HIDDE
       linear: sourceLine(linear, errors.linear),
     },
     views: {
-      me: buildView(shared, { groups: GROUPS, choose: chooseGroup, who: whoIsMine(viewer) }),
-      team: buildView(shared, { groups: TEAM_GROUPS, choose: chooseTeamGroup, who: NOBODY }),
+      me: buildView(shared, { groups: groupsFor(orgName), choose: chooseGroup, who: whoIsMine(viewer) }),
+      team: buildView(shared, { groups: teamGroupsFor(orgName), choose: chooseTeamGroup, who: NOBODY }),
     },
   };
 }

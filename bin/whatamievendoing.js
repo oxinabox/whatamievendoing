@@ -10,9 +10,11 @@ import { createGithubClient } from '../src/sources/github-client.js';
 import { fetchGithub } from '../src/sources/github.js';
 import { createConflictFiles } from '../src/sources/conflict-files.js';
 import { installShutdown } from '../src/shutdown.js';
-import { linearSource } from '../src/linear-source.js';
+import { linearSource, loadEnv } from '../src/linear-source.js';
+import { fetchTeams } from '../src/sources/linear-api.js';
 import { buildBoard } from '../src/model/board.js';
-import { readHidden } from '../src/hidden-labels.js';
+import { readConfig } from '../src/config.js';
+import { chooseTeam, settingsFrom } from '../src/settings.js';
 import { browserEnv } from '../src/browser.js';
 import { createStore } from '../src/store.js';
 import { startServer } from '../src/server.js';
@@ -52,14 +54,21 @@ async function main() {
   }
 
   // Loads .env first, so the settings below can come from it.
-  const loadLinear = linearSource({ paths, fetch: globalThis.fetch });
-
-  const org = process.env.WHATAMIEVENDOING_ORG;
-  if (!org) throw new Error('Set WHATAMIEVENDOING_ORG to the GitHub organisation to watch, in the environment or in .env.');
+  loadEnv(paths);
   // Read once here, so a change to config.json needs a restart, as the README says.
-  const hidden = await readHidden({ path: paths.configFile });
+  const settings = settingsFrom({ env: process.env, config: await readConfig({ path: paths.configFile }) });
+  const { org, orgName, hidden } = settings;
+  if (!org) throw new Error('Set WHATAMIEVENDOING_ORG to the GitHub organisation to watch, in the environment or in config.json.');
 
   const token = await githubToken();
+  // With a Linear key, the team is chosen before the first read, so the board never shows another team's cycle.
+  let teamKey;
+  if (process.env.LINEAR_API_KEY) {
+    const choice = chooseTeam({ linearTeam: settings.linearTeam, teams: await fetchTeams({ apiKey: process.env.LINEAR_API_KEY, fetch: globalThis.fetch }) });
+    if (choice.choose) throw new Error(`You are in several Linear teams: ${choice.choose.join(', ')}. Set linearTeam in config.json to one of them.`);
+    teamKey = choice.key;
+  }
+  const loadLinear = linearSource({ paths, teamKey, fetch: globalThis.fetch });
   const { graphql, rest } = createGithubClient({ token, fetch: globalThis.fetch });
   // The clones and saved file lists live in the data folder, which git ignores.
   const conflictFiles = createConflictFiles({ dataDir: paths.dataDir, token });
@@ -76,7 +85,7 @@ async function main() {
   const store = createStore({
     loadGithub: () => fetchGithub({ org, graphql, rest, conflictFiles }),
     loadLinear,
-    build: (args) => buildBoard({ ...args, hidden }),
+    build: (args) => buildBoard({ ...args, hidden, orgName }),
     intervalMs: refreshMs,
   });
 
