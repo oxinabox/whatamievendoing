@@ -19,3 +19,40 @@ export function daysSince(at, now) {
   const then = Date.parse(at);
   return Number.isNaN(then) ? null : (now - then) / DAY_MS;
 }
+
+// The two ages of a node in days, or null when it has none: a draft, a branch, or a missing time gives no bolt and no words.
+export function agesOf(node, now) {
+  const open = daysSince(node.openSince, now), waiting = daysSince(node.waitingSince, now);
+  return open === null || waiting === null ? null : { open, waiting };
+}
+
+// The bolt's shares for a node, or null for no bolt.
+export function sharesOf(node, now) {
+  const ages = agesOf(node, now);
+  return ages && { open: ageShare(FIRST_CAP, ages.open), waiting: ageShare(SECOND_CAP, ages.waiting) };
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// A span in words, rounded down: hours under a day, days under two weeks, then weeks.
+export function spanText(days) {
+  const hours = Math.floor(days * 24);
+  if (!(hours >= 1)) return 'less than an hour';
+  if (hours < 24) return plural(hours, 'hour');
+  const whole = Math.floor(days);
+  return whole < 14 ? plural(whole, 'day') : plural(Math.floor(whole / 7), 'week');
+}
+
+// The words for both ages, as a tooltip and a screen reader hear them. Null when the card has no ages.
+// A PR: "Open 3 weeks, waiting for the reviewer 5 days". An approved PR: "Open 3 weeks, approved 5 days ago".
+// A ticket: "In cycles 3 weeks, In Progress for 5 days".
+export function ageLine(node, now) {
+  const ages = agesOf(node, now);
+  if (!ages) return null;
+  if (node.kind === 'ticket') return `In cycles ${spanText(ages.open)}, ${node.status} for ${spanText(ages.waiting)}`;
+  if (node.kind !== 'pr') return null;
+  const open = `Open ${spanText(ages.open)}`;
+  if (node.approved) return `${open}, approved ${spanText(ages.waiting)} ago`;
+  const who = { reviewer: 'the reviewer', author: 'the author' }[node.turn];
+  return who ? `${open}, waiting for ${who} ${spanText(ages.waiting)}` : open;
+}
