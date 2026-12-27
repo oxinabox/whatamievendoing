@@ -90,7 +90,6 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   let viewShown = null; // the view the tooltip was last closed for: a change of it closes the tooltip
   let hoverId = null, focusId = null; // card ids
   let dropped = false; // a drag or a pan that moved: its click is swallowed, until the next press
-  let pressedAt = null; // when the press on a card began: a click after HOLD ms is swallowed
   let gesture = null; // the drag or pan in progress: { nodeId, cancel() }
   let edgeTick = null; // set while a dragged bundle is at the edge of the screen
   let anim = null, glideV = null;
@@ -595,7 +594,11 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       window.removeEventListener('pointercancel', down);
       gesture = null;
       edgeTick = null;
-      if (!moved) return;
+      // A press held HOLD ms without a move opens no link, judged at the release, not at the click (Ctrl and Cmd keep theirs).
+      if (!moved) {
+        if (!cancelled && ev.timeStamp - e.timeStamp >= HOLD && !ev.ctrlKey && !ev.metaKey) swallowClick();
+        return;
+      }
       dragging = false;
       item.element.classList.remove('dragging');
       root.classList.remove('dragging');
@@ -681,7 +684,6 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   root.addEventListener('pointerdown', (e) => {
     tip.hide(); // any press (a drag, a pan, a middle button, Space) closes the tooltip
     dropped = false; // a new press: an earlier drag's click is not swallowed, even if this press is on a control
-    pressedAt = null;
     if ((e.button !== 0 && e.button !== 1) || e.target.closest?.(CONTROL)) return;
     if (e.button === 1) e.preventDefault(); // the middle button pans; it does not scroll the page
     stopMotion();
@@ -690,17 +692,15 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     const panning = e.button === 1 || spaceDown;
     const item = panning ? null : bundleOf(e.target);
     const blob = panning || item ? null : e.target.closest?.('[data-blob]');
-    if (item) pressedAt = e.timeStamp;
     if (item) gesture = bundleGesture(e, item);
     else if (blob) gesture = blobGesture(e, blob.getAttribute('data-blob'));
     else gesture = panGesture(e);
   });
-  // A card's link does not open after a drag, or after a press held HOLD ms (Ctrl-click keeps its own rule). A keyboard
-  // Enter (detail 0) is never swallowed.
+  // A card's link does not open after a drag, or while a drag is still on (a second button). A keyboard Enter (detail 0)
+  // is never swallowed, and a control keeps its click.
   root.addEventListener('click', (e) => {
-    if (e.detail === 0) return;
-    const held = pressedAt !== null && !e.ctrlKey && e.timeStamp - pressedAt >= HOLD;
-    if (!dropped && !held) return;
+    if (e.detail === 0 || e.target.closest?.(CONTROL)) return;
+    if (!dropped && !dragging) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
