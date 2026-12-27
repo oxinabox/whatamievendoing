@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFile, spawn } from 'node:child_process';
 import console from 'node:console';
+import { homedir } from 'node:os';
 import process from 'node:process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +16,11 @@ import { readHidden } from '../src/hidden-labels.js';
 import { browserEnv } from '../src/browser.js';
 import { createStore } from '../src/store.js';
 import { startServer } from '../src/server.js';
+import { resolvePaths } from '../src/paths.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webDir = join(root, 'web');
+const paths = resolvePaths({ env: process.env, home: homedir(), root });
 const refreshMs = 5 * 60 * 1000;
 
 async function githubToken() {
@@ -49,17 +52,17 @@ async function main() {
   }
 
   // Loads .env first, so the settings below can come from it.
-  const loadLinear = linearSource({ root, fetch: globalThis.fetch });
+  const loadLinear = linearSource({ paths, fetch: globalThis.fetch });
 
   const org = process.env.WHATAMIEVENDOING_ORG;
   if (!org) throw new Error('Set WHATAMIEVENDOING_ORG to the GitHub organisation to watch, in the environment or in .env.');
   // Read once here, so a change to config.json needs a restart, as the README says.
-  const hidden = await readHidden({ path: join(root, 'config.json') });
+  const hidden = await readHidden({ path: paths.configFile });
 
   const token = await githubToken();
   const { graphql, rest } = createGithubClient({ token, fetch: globalThis.fetch });
-  // The clones and saved file lists live in data/, which git ignores.
-  const conflictFiles = createConflictFiles({ dataDir: join(root, 'data'), token });
+  // The clones and saved file lists live in the data folder, which git ignores.
+  const conflictFiles = createConflictFiles({ dataDir: paths.dataDir, token });
   // Installed before the first refresh, which may start git: Ctrl+C then stops that git too.
   let server = null;
   installShutdown({
