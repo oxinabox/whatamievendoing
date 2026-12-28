@@ -9,6 +9,8 @@ import {
 import { createMinimap } from './minimap.js';
 import { linkName, loopBow, loopRoom } from './links.js';
 import { createTip } from './tip.js';
+import { clearBolt, measureBolt, touchPads } from './bolt.js';
+import { dressCard } from './cards.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_FOLLOW_K = 0.9; // a followed link ends at this zoom or more, so the titles stay readable
@@ -64,7 +66,7 @@ function outlineSpots(card, column, grow) {
 }
 
 // `centre` is the group placed in the middle; `storageKey` is where the saved places go. Both are set per view by the page.
-export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey }) {
+export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey, bolts = false }) {
   const store = createPositionStore(storage, storageKey);
   const saved = store.load();
   // Open tabs share one saved layout. `known` is each bundle's record as this tab has it, so it can tell what it has
@@ -362,6 +364,20 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     if (placing) { placing = false; revealing = true; }
     startView();
     persist(dragged);
+    dressAges();
+  }
+  // The bolts, words and tooltips of every card. The touching sides come from the places the layout has now, so this runs
+  // only when the layout is at rest (settled) and after a board (show), never while a card is dragged or the view is zoomed.
+  // With the switch off no pads are worked out, nothing is measured and no bolt is drawn; the words and tooltips are always set.
+  function dressAges() {
+    root.classList.toggle('age-lightning', bolts); // the card's own stacking context, only while bolts are drawn
+    if (dragging) return;
+    const list = [...cards.values()];
+    const now = Date.now();
+    // Every read first, then every write: a read after a write makes the browser lay the page out again for each card.
+    const boxes = new Map(bolts ? list.map((card) => [card.id, measureBolt(card.element)]) : []);
+    const pads = bolts ? touchPads(new Map(list.map((card) => [card.id, cardRect(card)]))) : new Map();
+    for (const card of list) dressCard(card.element, card.data, now, pads.get(card.id), boxes.get(card.id) ?? null);
   }
   function startView() {
     if (viewSet || !items.size) return;
@@ -1010,8 +1026,18 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     }
     if (!layout.busy()) startView();
     persist(); // every board is saved as soon as it is placed: an older save learns its groups at its first opening
+    dressAges(); // a refresh redraws every age, so they move on while the page is open
     paint('nodes');
   }
 
-  return { show, redraw: () => paint('nodes') }; // redraw: the hints re-read the reserved rectangle when its size changes
+  // redraw: the hints re-read the reserved rectangle when its size changes. setBolts: the Age Lightning switch, at once.
+  return {
+    show,
+    redraw: () => paint('nodes'),
+    setBolts: (on) => {
+      bolts = on;
+      if (!on) for (const card of cards.values()) clearBolt(card.element);
+      dressAges();
+    },
+  };
 }

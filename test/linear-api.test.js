@@ -62,13 +62,19 @@ const issueNode = (n, over = {}) => ({
   estimate: 3,
   dueDate: null,
   updatedAt: '2026-12-21T15:00:00.000Z',
+  createdAt: '2026-12-10T09:00:00.000Z',
   state: { name: 'In Progress', type: 'started' },
   assignee: { id: 'usr_me', name: 'Me', displayName: 'Me', avatarUrl: null },
   project: { name: 'Board' },
   labels: conn([{ name: 'backend', color: '#4ea7fc' }]),
   inverseRelations: conn([]),
   attachments: conn([]),
+  history: conn([]),
   ...over,
+});
+// One change to a ticket, as Linear gives it. Only the fields that changed are set; the others are null.
+const change = (at, over = {}) => ({
+  createdAt: at, fromCycleId: null, toCycleId: null, toStateId: null, ...over,
 });
 const blocker = (n) => ({
   type: 'blocks',
@@ -152,8 +158,8 @@ test('the cycle is asked for as the active one, and the tickets are asked for th
   const query = calls[1].body.query;
   assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ id: \{ eq: \$cycleId \} \} \}\)/);
   assert.deepEqual(calls[1].body.variables, { after: null, cycleId: 'cyc_42' });
-  // The issues list and its three nested lists each ask for pageInfo with its cursor.
-  assert.equal(query.match(/pageInfo \{ hasNextPage endCursor \}/g)?.length, 4);
+  // The issues list and its four nested lists each ask for pageInfo with its cursor.
+  assert.equal(query.match(/pageInfo \{ hasNextPage endCursor \}/g)?.length, 5);
 });
 
 test('each selection asks for the fields the snapshot needs, inside the selection that holds them', async () => {
@@ -162,7 +168,11 @@ test('each selection asks for the fields the snapshot needs, inside the selectio
   const query = calls[1].body.query;
   const node = block(query, 'nodes {');
   expectFields(own(node), ['id', 'identifier', 'title', 'url', 'description', 'priority', 'priorityLabel', 'estimate', 'dueDate',
-    'updatedAt', 'state', 'assignee', 'project', 'labels', 'inverseRelations', 'attachments'], 'an issue');
+    'updatedAt', 'createdAt', 'state', 'assignee', 'project', 'labels', 'inverseRelations', 'attachments', 'history'], 'an issue');
+  const history = block(node, 'history(first: 50) {');
+  expectFields(own(block(history, 'pageInfo {')), ['hasNextPage', 'endCursor'], 'the history pageInfo');
+  // Only what the ages read: when, which cycle it came from and went to, and the state it went to.
+  assert.deepEqual([...own(block(history, 'nodes {'))].sort(), ['createdAt', 'fromCycleId', 'toCycleId', 'toStateId'], 'a change reads exactly these');
   expectFields(own(block(node, 'state {')), ['name', 'type'], 'an issue state');
   expectFields(own(block(node, 'assignee {')), ['id', 'name', 'displayName', 'avatarUrl'], 'an assignee');
   expectFields(own(block(node, 'project {')), ['name'], 'a project');
@@ -235,6 +245,24 @@ test('a nested list with more than its first page is read in full, each page ask
   assert.match(calls[2].body.query, /labels\(first: 10, after: \$after\)/);
   assert.match(calls[2].body.query, /nodes \{ name color parent \{ name \} \}/);
   assert.equal(calls[2].body.variables.id, 'lin_1');
+});
+
+test('a ticket history longer than its first page is read in full, and kept with the ticket createdAt', async () => {
+  const first = Array.from({ length: 50 }, (_, i) => change(`2026-12-11T10:${String(i % 60).padStart(2, '0')}:00.000Z`));
+  const rest = [change('2026-12-20T08:00:00.000Z', { toCycleId: 'cyc_42' })];
+  const { fetch, calls } = scripted([
+    cyclesAnswer(),
+    issuesAnswer([issueNode(1, { history: conn(first, 'h50') })]),
+    moreAnswer('history', rest),
+  ]);
+
+  const snapshot = await fetchLinear({ apiKey: KEY, fetch });
+
+  const [node] = snapshot.data.issues.nodes;
+  assert.deepEqual(node.history.nodes, [...first, ...rest]);
+  assert.equal(node.createdAt, '2026-12-10T09:00:00.000Z');
+  assert.equal(calls[2].body.variables.after, 'h50');
+  assert.match(calls[2].body.query, /history\(first: 50, after: \$after\)/);
 });
 
 test('a label keeps the name of its group, and a label with no group keeps null', async () => {
