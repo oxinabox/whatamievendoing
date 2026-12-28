@@ -2,9 +2,6 @@ import { existsSync } from 'node:fs';
 import { chmod, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-// Where one person's settings and data live. An installed package is replaced at every update, so none of it
-// goes in the package folder. A checkout still works: its own .env, config.json and data/ are used when the
-// person's folder has none. Writing always goes to the person's folder (`own`). An empty variable counts as unset.
 // Makes the person's own data folder private before anything is written to it. A checkout's data/ is left alone.
 export async function ensureOwnDataDir(paths) {
   if (paths.dataDir !== paths.own.dataDir) return;
@@ -12,6 +9,9 @@ export async function ensureOwnDataDir(paths) {
   await chmod(paths.dataDir, 0o700);
 }
 
+// Where one person's settings and data live. An installed package is replaced at every update, so none of it
+// goes in the package folder. A checkout still works: its own .env, config.json and data/ are used when the
+// person's folder has none. Writing always goes to the person's folder (`own`). An empty variable counts as unset.
 export function resolvePaths({ env, home, root, exists = existsSync }) {
   const wh = env.WHATAMIEVENDOING_HOME || '';
   const xdgConfig = env.XDG_CONFIG_HOME || '';

@@ -12,21 +12,21 @@ export class SetupCancelled extends Error {
 // One question at a time on `input`, with `output` for the questions. A secret answer is not echoed: the echo goes
 // to a sink that is muted while it is typed. Ctrl+C (SIGINT) or the end of input cancels the question in progress.
 export function makePrompt({ input, output }) {
-  let muted = false;
+  // Starts muted: a key pasted before the first question (while the GitHub check runs) is not shown.
+  let muted = true;
   const sink = new Writable({
     write(chunk, _encoding, done) {
       if (!muted) output.write(chunk);
       done();
     },
   });
-  // historySize 0: a key typed here is not kept for the Up arrow to bring back.
-  const rl = createInterface({ input, output: sink, terminal: Boolean(input.isTTY), historySize: 0 });
+  // historySize 0: a key typed here is not kept for the Up arrow to bring back. prompt '': no readline "> " on redraws.
+  const rl = createInterface({ input, output: sink, terminal: Boolean(input.isTTY), historySize: 0, prompt: '' });
   let pending = null;
   let closed = false;
 
   const cancel = () => {
     closed = true;
-    muted = false;
     if (pending) {
       const reject = pending;
       pending = null;

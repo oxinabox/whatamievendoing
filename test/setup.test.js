@@ -35,6 +35,7 @@ async function setupWith({ answers, checkLinear, checkOrg: orgCheck, current = {
     current,
     getToken: async () => 'made-up-token',
     checkOrg: orgCheck ?? (async () => {}),
+    cancelled: () => false,
     checkLinear: checkLinear ?? (async () => {}),
   });
   return { result, out, asked };
@@ -238,16 +239,41 @@ test('a typed key is not on the screen, even after Enter and an Up arrow (histor
   assertNoKey(shown, [KEY]);
 });
 
-test('Ctrl+C while the key is being checked (no question waiting) is seen by the caller', async () => {
+test('Ctrl+C during the key check (no question waiting): runSetup throws, so no key is returned to save', async () => {
+  const { ask } = scriptedAsk([KEY]);
+  const base = { ask, say: () => {}, current: {}, getToken: async () => 'made-up-token', checkOrg: async () => {}, checkLinear: async () => {} };
+  await assert.rejects(runSetup({ ...base, cancelled: () => true }), (err) => err instanceof SetupCancelled);
+  const kept = await runSetup({ ...base, ask: scriptedAsk([KEY]).ask, cancelled: () => false });
+  assert.equal(kept.linearKey, KEY);
+});
+
+test('a key pasted before the first question is not shown, and its text is not kept for the question', async () => {
   const input = new PassThrough();
-  const prompt = makePrompt({ input, output: { write: () => {} } });
-  assert.equal(prompt.isCancelled(), false);
-  const typed = prompt.ask('Key: ', { secret: true });
-  input.write(`${KEY}\r`);
-  await typed;
-  prompt.cancel();
-  assert.equal(prompt.isCancelled(), true);
+  input.isTTY = true;
+  input.setRawMode = () => {};
+  const shown = [];
+  const prompt = makePrompt({ input, output: { write: (text) => shown.push(text) } });
+  // Arrives while the GitHub check runs, before any question.
+  input.write(KEY);
+  await new Promise((resolve) => setImmediate(resolve));
+  const answer = prompt.ask('Key: ', { secret: true });
+  input.write('\r');
+  await answer;
   prompt.close();
+  assertNoKey(shown, [KEY]);
+});
+
+test('the Linear question has no readline "> " prompt in front of it', async () => {
+  const input = new PassThrough();
+  input.isTTY = true;
+  input.setRawMode = () => {};
+  const shown = [];
+  const prompt = makePrompt({ input, output: { write: (text) => shown.push(text) } });
+  const answer = prompt.ask('Linear key: ', { secret: true });
+  input.write('\r');
+  await answer;
+  prompt.close();
+  assert.equal(shown.join('').includes('> '), false);
 });
 
 test('the prompt cancel (Ctrl+C) rejects the question in progress', async () => {
@@ -260,6 +286,7 @@ test('the prompt cancel (Ctrl+C) rejects the question in progress', async () => 
 });
 
 function assertNoKey(out, keys) {
-  const text = out.join('\n');
+  // Joined with nothing: a key echoed one character per write must still be found.
+  const text = out.join('');
   for (const key of keys) assert.equal(text.includes(key), false, 'a key was printed');
 }

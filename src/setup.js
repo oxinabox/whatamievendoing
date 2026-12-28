@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { saveFiles } from './config.js';
 import { createGithubClient } from './sources/github-client.js';
 import { ORG } from './settings.js';
+import { SetupCancelled } from './prompt.js';
 
 // Asks whether this login can see the organisation. Throws when it cannot; the message says what to do.
 export async function checkOrg({ token, fetch = globalThis.fetch }) {
@@ -16,7 +17,8 @@ export async function checkOrg({ token, fetch = globalThis.fetch }) {
 // Each answer is kept in memory; saveSetup runs at the end, so a Ctrl+C part way saves nothing.
 // `ask(question, { secret })` gives one answer, and throws SetupCancelled when the person stops.
 // `say(line)` prints a line. A key is never passed to `say` or put in an error: the output cannot show it.
-export async function runSetup({ ask, say, current, getToken, checkOrg, checkLinear }) {
+// `cancelled()` says whether Ctrl+C came during a check that no question was waiting for: then no key is returned.
+export async function runSetup({ ask, say, current, getToken, checkOrg, checkLinear, cancelled }) {
   // 1. GitHub. getToken throws with the message that says what to run.
   const token = await getToken();
   // 2. The organisation. checkOrg throws with what to do when this login cannot see it.
@@ -43,6 +45,7 @@ export async function runSetup({ ask, say, current, getToken, checkOrg, checkLin
       say('Paste it again, or press Enter to skip.');
     }
   }
+  if (cancelled()) throw new SetupCancelled();
   return { linearKey };
 }
 

@@ -23,7 +23,8 @@ test('the packed files hold the program, the web page and the licence, and nothi
     assert.ok(paths.includes(name), name);
   }
   assert.ok(paths.some((p) => p.startsWith('licenses/')), 'licenses');
-  const bad = paths.filter((p) => p === '.env' || p.startsWith('.env.') || p === 'config.json'
+  // .env and .env.* at any depth (src/.env, web/.env.local), and the old root config.json.
+  const bad = paths.filter((p) => /(^|\/)\.env(\.|$)/.test(p) || p === 'config.json'
     || /^(data|test|docs|\.village|\.claude|\.git|node_modules)\//.test(p) || /\.(log|tgz)$/.test(p));
   assert.deepEqual(bad, []);
 });

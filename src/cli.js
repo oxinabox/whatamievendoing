@@ -16,7 +16,7 @@ import { linearSource, loadEnv } from './linear-source.js';
 import { buildBoard } from './model/board.js';
 import { readConfig } from './config.js';
 import { browserEnv } from './browser.js';
-import { SetupCancelled, makePrompt } from './prompt.js';
+import { makePrompt } from './prompt.js';
 import { checkOrg, runSetup, saveSetup } from './setup.js';
 import { ORG, settingsFrom } from './settings.js';
 import { createStore } from './store.js';
@@ -197,9 +197,9 @@ async function start({ command, port, noOpen }) {
           throw new Error(`Could not see the ${ORG} organisation on GitHub (${err.message}). If it uses single sign-on, authorise this login for it on GitHub. Check the login with \`gh auth status\`, or set a working GITHUB_TOKEN.`);
         }),
         checkLinear: (apiKey) => checkLinearKey({ apiKey, fetch: globalThis.fetch }),
+        // Ctrl+C during the key check: runSetup throws, so nothing is saved and the start stops.
+        cancelled: prompt.isCancelled,
       });
-      // Ctrl+C during the key check: nothing is saved, and the start stops.
-      if (prompt.isCancelled()) throw new SetupCancelled();
       await saveSetup({ paths, linearKey });
       if (linearKey) process.env.LINEAR_API_KEY = linearKey;
       console.log(`Saved your settings in ${paths.own.settingsDir}.`);

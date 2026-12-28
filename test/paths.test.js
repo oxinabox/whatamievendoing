@@ -84,6 +84,8 @@ test('the own data folder is made private, and a checkout data folder is left as
   // A checkout's data/ (used because the person's folder has none) is not created or changed here.
   const checkout = resolvePaths({ env: { WHATAMIEVENDOING_HOME: join(dir, 'other') }, home: HOME, root: dir, exists: only(join(dir, 'data')) });
   await makeDir(join(dir, 'data'), { mode: 0o755 });
+  // Compared with its own mode before the call, so the test holds under any umask.
+  const before = (await stat(join(dir, 'data'))).mode & 0o777;
   await ensureOwnDataDir(checkout);
-  assert.equal((await stat(join(dir, 'data'))).mode & 0o777, 0o755);
+  assert.equal((await stat(join(dir, 'data'))).mode & 0o777, before);
 });
