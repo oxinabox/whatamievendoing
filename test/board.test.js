@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 import { buildBoard as buildBoardViews } from '../src/model/board.js';
-import { prAges } from '../src/model/turn.js';
+import { prStatus } from '../src/model/turn.js';
 
 const load = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 
@@ -670,7 +670,7 @@ test('a ticket node has its cycle and status times from its history, and a PR no
   assert.deepEqual([node.openSince, node.waitingSince], ['2026-12-01T09:00:00.000Z', '2026-12-05T09:00:00.000Z']);
   for (const n of v.nodes.filter((x) => x.kind === 'pr')) {
     const record = github.prs.find((p) => `pr:${p.repository.nameWithOwner}#${p.number}` === n.id);
-    assert.deepEqual([n.openSince, n.waitingSince], [prAges(record).openSince, prAges(record).waitingSince], n.id);
+    assert.deepEqual([n.openSince, n.waitingSince], [prStatus(record).openSince, prStatus(record).waitingSince], n.id);
     if (n.turn === 'draft') assert.deepEqual([n.openSince, n.waitingSince], [null, null], n.id);
   }
 });

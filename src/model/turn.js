@@ -100,12 +100,3 @@ export function prStatus(pr) {
   return { turn, approved, reviews, openSince, waitingSince };
 }
 
-export function prTurn(pr) {
-  const { turn, approved, reviews } = prStatus(pr);
-  return { turn, approved, reviews };
-}
-
-export function prAges(pr) {
-  const { openSince, waitingSince } = prStatus(pr);
-  return { openSince, waitingSince };
-}

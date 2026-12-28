@@ -254,7 +254,7 @@ A `blocked-by` link exists when both tickets are shown and the blocked one is un
 
 ### Turn
 
-`prTurn(pr)` in `src/model/turn.js` applies these rules to one PR and returns `{ turn, approved, reviews }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
+`prStatus(pr)` in `src/model/turn.js` applies these rules to one PR, once, and returns `{ turn, approved, reviews, openSince, waitingSince }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
 
 1. If `isDraft`, the turn is `draft`.
 2. Otherwise, replay the timeline. Collect these events, in time order:
@@ -401,7 +401,7 @@ Names and arguments only.
 
 - `src/sources/github.js`: `fetchGithub({ org, graphql, rest })`, returns the GitHub snapshot. Throws an `Error` with a readable message on failure.
 - `src/sources/linear.js`: `readLinear({ path })`, returns the Linear snapshot. Throws an `Error` with a readable message on failure.
-- `src/model/turn.js`: `prTurn(pr)`, returns `{ turn, approved, reviews }`.
+- `src/model/turn.js`: `prStatus(pr)`, returns `{ turn, approved, reviews, openSince, waitingSince }`.
 - `src/model/stacks.js`: `findStacks(prs, branches)`, returns the `stack` links between PR and branch ids. Matches within one repository only.
 - `src/model/grouping.js`: `chooseGroup(bundle)`, returns `{ group, subgroup }`, or null. `bundle` is `{ viewer: { id, login }, tickets, prs }`, where each ticket carries `prs` (its open PRs) and each PR carries `turn` and `reviews`. `isFinished(ticket)`, returns whether the ticket is finished. `chooseTeamGroup(bundle)`, the team view's grouping, with the same arguments and return.
 - `src/model/board.js`: `buildBoard({ github, linear, errors, now })`, returns `{ builtAt, sources, views: { me, team } }`. `github` and `linear` are a snapshot or null; for Linear, a snapshot with no `data` gives no nodes. `errors` is `{ github, linear }`, each a string or null. `now` is an ISO string.
