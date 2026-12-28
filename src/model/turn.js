@@ -83,24 +83,29 @@ function replay(pr) {
   return { state, changedAt, readyAt };
 }
 
-// When the PR left draft (open age), and when its turn last changed (waiting age). A draft has neither.
-export function prAges(pr) {
-  if (pr.isDraft) return { openSince: null, waitingSince: null };
-  const { changedAt, readyAt } = replay(pr);
+// A PR's turn, reviews and both ages, from one replay of its timeline. The board works this out once per PR per build.
+// The ages: when the PR left draft (open age), and when its turn last changed (waiting age). A draft has neither.
+export function prStatus(pr) {
+  const reviews = reviewList(pr);
+  if (pr.isDraft) return { turn: 'draft', approved: false, reviews, openSince: null, waitingSince: null };
+
+  const { state, changedAt, readyAt } = replay(pr);
   const openSince = readable(readyAt ?? pr.createdAt);
   // CI does not change the turn, so it never restarts this. Before any change, waiting is as old as open.
   const waitingSince = changedAt === null ? openSince : readable(changedAt);
-  return { openSince, waitingSince };
-}
-
-export function prTurn(pr) {
-  const reviews = reviewList(pr);
-  if (pr.isDraft) return { turn: 'draft', approved: false, reviews };
-
-  const { state } = replay(pr);
   const approved = state === 'approved';
   // An approved PR that conflicts cannot be merged as it is, so it waits for its author whatever CI says.
   // Only GitHub's answer counts here: UNKNOWN and a missing answer are no conflict.
-  if (approved && pr.mergeable === 'CONFLICTING') return { turn: 'author', approved, reviews };
-  return { turn: approved ? ciTurn(pr.ci) : state, approved, reviews };
+  const turn = approved && pr.mergeable === 'CONFLICTING' ? 'author' : approved ? ciTurn(pr.ci) : state;
+  return { turn, approved, reviews, openSince, waitingSince };
+}
+
+export function prTurn(pr) {
+  const { turn, approved, reviews } = prStatus(pr);
+  return { turn, approved, reviews };
+}
+
+export function prAges(pr) {
+  const { openSince, waitingSince } = prStatus(pr);
+  return { openSince, waitingSince };
 }

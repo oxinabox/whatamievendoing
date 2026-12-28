@@ -1,4 +1,4 @@
-import { prAges, prTurn } from './turn.js';
+import { prStatus } from './turn.js';
 import { ticketAges } from './ages.js';
 import { findStacks } from './stacks.js';
 import { chooseGroup, chooseTeamGroup, isFinished } from './grouping.js';
@@ -38,7 +38,8 @@ const link = (kind, source, target, extra) => ({ id: `${kind}:${source}->${targe
 // Each part is encoded so # and ? stay in the name, and the slashes stay.
 const encodeRef = (name) => name.split('/').map(encodeURIComponent).join('/');
 
-const withTurn = (pr) => ({ ...pr, ...prTurn(pr) });
+// Once per PR per build: its turn and ages come from one replay, and both views read them from here.
+const withTurn = (pr) => ({ ...pr, ...prStatus(pr) });
 
 const isMine = (issue, viewerId) => !!issue.assignee && issue.assignee.id === viewerId;
 
@@ -125,7 +126,8 @@ function prNode(pr, place, isMinePr) {
     approved: pr.approved,
     turn: pr.turn,
     reviews: pr.reviews,
-    ...prAges(pr),
+    openSince: pr.openSince,
+    waitingSince: pr.waitingSince,
   };
 }
 
