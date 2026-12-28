@@ -13,8 +13,7 @@
     "bin",
     "src",
     "web",
-    "licenses",
-    "config.json"
+    "licenses"
   ],
   "scripts": {
     "start": "node bin/whatamievendoing.js",

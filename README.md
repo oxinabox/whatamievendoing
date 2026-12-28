@@ -31,6 +31,8 @@ Later starts ask nothing. To change the key, run `whatamievendoing setup`, which
 
 The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
+The page is served only to this computer, but there is no password. Anyone else logged in to the same computer can open it while the board runs, and see your tickets and PRs. On a computer you share, stop the board when you step away.
+
 ### Options
 
 - `--port <number>` uses another port than 8787.
