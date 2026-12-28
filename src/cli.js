@@ -156,6 +156,11 @@ async function serve({ paths, settings, port, noOpen, token, loadLinear }) {
   }
 }
 
+// The setup runs on `setup`, and on the first start when there is a terminal to ask in.
+export function setupDue({ command, firstRun, interactive }) {
+  return command === 'setup' || (firstRun && interactive);
+}
+
 async function start({ command, port, noOpen }) {
   await checkGit();
   const paths = resolvePaths({ env: process.env, home: homedir(), root });
@@ -172,7 +177,7 @@ async function start({ command, port, noOpen }) {
 
   const prompt = interactive ? makePrompt({ input: process.stdin, output: process.stdout }) : null;
   try {
-    if (command === 'setup' || (firstRun && interactive)) {
+    if (setupDue({ command, firstRun, interactive })) {
       const { linearKey } = await runSetup({
         ask: prompt.ask,
         say: console.log,

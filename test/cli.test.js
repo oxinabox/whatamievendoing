@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { URL, fileURLToPath } from 'node:url';
-import { parseCli } from '../src/cli.js';
+import { parseCli, setupDue } from '../src/cli.js';
 
 const BIN = fileURLToPath(new URL('../bin/whatamievendoing.js', import.meta.url));
 const run = promisify(execFile);
@@ -35,6 +35,13 @@ test('no command starts the board, on port 8787, and opens the browser', () => {
 test('setup is its own command, and the port and the browser flag are read', () => {
   assert.equal(parseCli(['setup']).command, 'setup');
   assert.deepEqual(parseCli(['--port', '9000', '--no-open']), { help: false, version: false, command: 'start', port: 9000, noOpen: true });
+});
+
+test('the setup runs on setup, and on the first start only when there is a terminal', () => {
+  assert.equal(setupDue({ command: 'setup', firstRun: false, interactive: false }), true);
+  assert.equal(setupDue({ command: 'start', firstRun: true, interactive: true }), true);
+  assert.equal(setupDue({ command: 'start', firstRun: true, interactive: false }), false);
+  assert.equal(setupDue({ command: 'start', firstRun: false, interactive: true }), false);
 });
 
 test('-h and -v ask for the help and the version', () => {
