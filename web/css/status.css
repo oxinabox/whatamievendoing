@@ -64,7 +64,10 @@
 .board-status.busy .status-refresh { opacity: 0.6; cursor: progress; }
 /* The view switch looks like the buttons beside it, one row of the same height. The view on screen is bold and
    underlined, so it does not depend on colour. */
-.board-chrome .view-switch { flex: none; display: flex; gap: 4px; }
+/* Each takes a whole row, so where the view buttons and the switch sit does not depend on how wide the status box is,
+   and the Me and Team buttons stay put when the view changes. */
+.board-chrome .view-switch { flex: none; flex-basis: 100%; display: flex; gap: 4px; }
+.board-chrome .age-switch { flex-basis: 100%; }
 .board-chrome .view-link,
 .board-chrome .age-switch {
   box-sizing: border-box;

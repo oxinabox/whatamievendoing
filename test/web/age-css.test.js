@@ -20,6 +20,13 @@ test('the glow sits under the words and the bolt over the card edge: the card is
   assert.match(cards, /\.age-lightning \.card \{ isolation: isolate; \}/, 'only while the switch is on');
 });
 
+test('the view buttons and Age Lightning each take their own row, so they stay put whatever the status text is', () => {
+  const status = readFileSync(new URL('../../web/css/status.css', import.meta.url), 'utf8');
+  assert.match(status, /\.board-chrome \.view-switch \{[^}]*flex: none[^}]*\}/);
+  assert.match(status, /\.board-chrome \.view-switch \{[^}]*flex-basis: 100%/);
+  assert.match(status, /\.board-chrome \.age-switch \{[^}]*flex-basis: 100%/);
+});
+
 test('the Age Lightning switch shows a focus ring when its box has keyboard focus', () => {
   const status = readFileSync(new URL('../../web/css/status.css', import.meta.url), 'utf8');
   assert.match(status, /\.board-chrome \.age-switch:has\(input:focus-visible\) \{\s*outline: 3px solid var\(--focus\)/);
