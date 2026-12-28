@@ -71,6 +71,7 @@ export function ribbon(pts, width, tip = 26) {
   const body = first(pts, Math.max(0, 1 - tip / total));
   const line = body.length ? [...body, ...pts.slice(body.length - 1)] : pts;
   const p = line.filter((q, i) => i === 0 || Math.hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1]) > 0.01);
+  if (p.length < 2) return ''; // a very fresh card's bolt is a dot: nothing to draw, and no direction to read
   let s = 0;
   const left = [], right = [];
   const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };

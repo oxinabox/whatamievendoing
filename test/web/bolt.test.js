@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from '../canvas/fake-dom.js';
 import { dressBolt, first, measureBolt, ribbon, touchPads, zigzag } from '../../web/bolt.js';
+import { ageShare, FIRST_CAP, SECOND_CAP } from '../../web/age.js';
 
 const W = 240, H = 150;
 const length = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
@@ -87,6 +88,21 @@ test('a card with no bolt, or a first age of 0, has no layers at all', () => {
   assert.equal(card.children.length, 0);
   dressBolt(card, { open: 0, waiting: 0.5 }, undefined, box);
   assert.equal(card.children.length, 0);
+});
+
+test('a card that is only a second old draws its bolt without crashing, and so do a minute and an hour', () => {
+  installDom();
+  const box = { W, H, left: -3, top: -3 };
+  for (const seconds of [1, 60, 3600]) {
+    const card = document.createElement('a');
+    const shares = { open: ageShare(FIRST_CAP, seconds / 86_400), waiting: ageShare(SECOND_CAP, seconds / 86_400) };
+    assert.doesNotThrow(() => dressBolt(card, shares, undefined, box), `${seconds} seconds`);
+  }
+});
+
+test('a ribbon with one point left after the duplicates go has no path, rather than a crash', () => {
+  assert.equal(ribbon([[5, 5], [5, 5]], 6), '');
+  assert.equal(ribbon([[5, 5]], 6), '');
 });
 
 test('with the switch off there is no box, so no bolt is drawn whatever the ages are', () => {
