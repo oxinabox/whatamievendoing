@@ -223,6 +223,25 @@ test('no bolt work at all during a drag or a zoom: no card size is read', () => 
   assert.equal(reads.size, 0, 'the zoom read no size');
 });
 
+test('the switch flipped during a drag draws nothing until the release', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage, false);
+  canvas.show(boardOf([aged('a'), aged('b')]));
+  env.runFrames();
+  const a = cardIn(bundleOf(cards, 'a'));
+  assert.equal(bolts(a).length, 0);
+  pointerDown(root, a, 0, 450);
+  pointerMove(90, 450);
+  env.runFrames();
+  reads.size = 0;
+  canvas.setBolts(true);
+  assert.equal(reads.size, 0, 'the switch read no size mid-drag');
+  assert.equal(bolts(a).length, 0, 'no bolt is drawn mid-drag');
+  pointerUp(90, 450);
+  env.runFrames();
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2, 'the bolts are drawn at the release');
+});
+
 test('a board that changes during a drag is drawn at the release: a PR that turned into a draft loses its bolt and its ages', () => {
   const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
   const { canvas, root, cards } = makeCanvas(storage);
@@ -233,7 +252,9 @@ test('a board that changes during a drag is drawn at the release: a PR that turn
   pointerDown(root, a, 0, 450);
   pointerMove(90, 450);
   env.runFrames();
+  reads.size = 0;
   canvas.show(boardOf([bare('a'), aged('b')])); // a refresh arrives mid-drag: a is a draft now
+  assert.equal(reads.size, 0, 'the refresh mid-drag read no size: the bolts wait for the release');
   pointerMove(120, 450, 20);
   env.runFrames();
   pointerUp(120, 450);
