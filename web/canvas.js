@@ -9,7 +9,7 @@ import {
 import { createMinimap } from './minimap.js';
 import { linkName, loopBow, loopRoom } from './links.js';
 import { createTip } from './tip.js';
-import { measureBolt, touchPads } from './bolt.js';
+import { clearBolt, measureBolt, touchPads } from './bolt.js';
 import { dressCard } from './cards.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -1036,6 +1036,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     redraw: () => paint('nodes'),
     setBolts: (on) => {
       bolts = on;
+      if (!on) for (const card of cards.values()) clearBolt(card.element);
       dressAges();
     },
   };

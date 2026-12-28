@@ -111,6 +111,16 @@ export function sheet(layer, box, cls) {
   return { svg, add, W, H };
 }
 
+const removeLayers = (card) => {
+  for (const layer of [...card.children].filter((c) => c.classList.contains('age-under') || c.classList.contains('age-over'))) layer.remove();
+};
+
+// Takes a card's bolt off, for the switch going off. The next drawing starts again, whatever it was.
+export function clearBolt(card) {
+  removeLayers(card);
+  card.ageKey = undefined;
+}
+
 // Draws the bolt over a card, replacing what was drawn before. `shares` is { open, waiting } as sharesOf gives it, or null for
 // no bolt; `pad` is the card's touching sides; `box` is measureBolt's reading, or null when the switch is off. Both layers
 // take no pointer, and the glow sits under the words. A card whose inputs did not change since last time is left alone.
@@ -118,7 +128,7 @@ export function dressBolt(card, shares, pad = [0, 0, 0, 0], box = null) {
   const key = JSON.stringify([shares && [Math.round(shares.open * 1000), Math.round(shares.waiting * 1000)], pad, box]);
   if (card.ageKey === key) return;
   card.ageKey = key;
-  for (const layer of [...card.children].filter((c) => c.classList.contains('age-under') || c.classList.contains('age-over'))) layer.remove();
+  removeLayers(card);
   if (!box || !shares || !(shares.open > 0)) return;
   const under = card.ownerDocument.createElement('span');
   under.className = 'age-under';

@@ -96,6 +96,20 @@ test('ticking the switch draws every bolt at once with no card moving, and untic
   assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 0);
 });
 
+test('with the switch off the bolt is never worked on: switching off removes the layers once, and a refresh leaves the cards alone', () => {
+  const { canvas, cards } = makeCanvas(storageOf(null), true);
+  canvas.show(boardOf([aged('a')]));
+  const a = cardIn(bundleOf(cards, 'a'));
+  assert.equal(bolts(a).length, 2);
+  canvas.setBolts(false);
+  assert.equal(bolts(a).length, 0);
+  canvas.show(boardOf([aged('a')]));
+  const again = cardIn(bundleOf(cards, 'a'));
+  assert.equal(again.ageKey, undefined, 'dressBolt is not called while the switch is off');
+  canvas.setBolts(true);
+  assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2, 'ticking again draws it, even though the ages did not change');
+});
+
 test('the card is its own stacking context only while the switch is on', () => {
   const { canvas, root } = makeCanvas(storageOf(null), false);
   canvas.show(boardOf([aged('a')]));
