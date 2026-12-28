@@ -118,8 +118,8 @@ A branch is a candidate when it is the `baseRefName` of an open PR, has no open 
 | `fetchedAt` | string | no | |
 | `source` | string | no | Where the snapshot came from. |
 | `data.viewer` | `{ id, name }` | no | `name` is `Me`. |
-| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The current cycle. |
-| `data.issues.nodes` | array of Issue | no | The tickets of the current cycle. |
+| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The first of the active cycles the key can see, which names the snapshot. |
+| `data.issues.nodes` | array of Issue | no | The tickets of every active cycle the key can see. |
 | `notice` | string, optional | no | Left out when there is nothing to say, and never null. Set when Linear answered with nothing to show, now "no active cycle". The snapshot then has no `data`, and `fetchedAt` is when Linear answered. A saved file may hold a notice snapshot too, and is checked as one. |
 
 Issue:
