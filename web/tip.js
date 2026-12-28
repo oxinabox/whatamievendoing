@@ -39,7 +39,9 @@ export function createTip(root) {
       el.append(line);
     }
     el.classList.add('open');
-    root.classList.add('tip-open');
+    // A state or reviewer tooltip sits over the card's own lines, so it hides the reviewer lists. A card's tooltip sits
+    // above or below the card, so the lists stay: they must stay for a card reached by Tab.
+    if (!target.classList.contains('card')) root.classList.add('tip-open');
     const r = root.getBoundingClientRect();
     const a = target.getBoundingClientRect();
     const w = el.offsetWidth, h = el.offsetHeight;

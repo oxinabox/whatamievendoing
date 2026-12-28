@@ -76,6 +76,17 @@ test('hovering an icon opens the one tooltip with that icon\'s lines, and the ro
   assert.equal(root.classList.contains('tip-open'), true);
 });
 
+test('an age tooltip on a card opens over it but leaves the reviewer lists alone, so a card reached by Tab keeps its list', () => {
+  const { root, tip } = setup();
+  const card = env.document.createElement('a');
+  card.className = 'card';
+  card.setAttribute('data-tip', JSON.stringify(['Open 3 weeks, waiting for the reviewer 5 days']));
+  place(card, 600, 400, 200, 110);
+  root.dispatchEvent(new FakeEvent('pointerover', { target: card, relatedTarget: null, clientX: 605, clientY: 405 }));
+  assert.equal(isOpen(tip), true);
+  assert.equal(root.classList.contains('tip-open'), false, 'the reviewer lists stay shown');
+});
+
 test('an icon with no lines opens nothing', () => {
   const { root, icons, tip } = setup({ lines: { a: [], b: ['CI passing'] } });
   place(icons.a, 600, 400);
