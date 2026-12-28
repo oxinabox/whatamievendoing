@@ -241,9 +241,12 @@ test('a typed key is not on the screen, even after Enter and an Up arrow (histor
 
 test('Ctrl+C during the key check (no question waiting): runSetup throws, so no key is returned to save', async () => {
   const { ask } = scriptedAsk([KEY]);
-  const base = { ask, say: () => {}, current: {}, getToken: async () => 'made-up-token', checkOrg: async () => {}, checkLinear: async () => {} };
-  await assert.rejects(runSetup({ ...base, cancelled: () => true }), (err) => err instanceof SetupCancelled);
-  const kept = await runSetup({ ...base, ask: scriptedAsk([KEY]).ask, cancelled: () => false });
+  const base = { ask, say: () => {}, current: {}, getToken: async () => 'made-up-token', checkOrg: async () => {} };
+  // Ctrl+C lands during the key check: the flag is set by the check itself, so the cancel check must come after it.
+  let cancelled = false;
+  const checkLinear = async () => { cancelled = true; };
+  await assert.rejects(runSetup({ ...base, checkLinear, cancelled: () => cancelled }), (err) => err instanceof SetupCancelled);
+  const kept = await runSetup({ ...base, ask: scriptedAsk([KEY]).ask, checkLinear: async () => {}, cancelled: () => false });
   assert.equal(kept.linearKey, KEY);
 });
 
@@ -258,7 +261,8 @@ test('a key pasted before the first question is not shown, and its text is not k
   await new Promise((resolve) => setImmediate(resolve));
   const answer = prompt.ask('Key: ', { secret: true });
   input.write('\r');
-  await answer;
+  // The typed-ahead text was cleared, so the empty Enter gives an empty answer.
+  assert.equal(await answer, '');
   prompt.close();
   assertNoKey(shown, [KEY]);
 });
