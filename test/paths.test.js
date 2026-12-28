@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir as makeDir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolvePaths } from '../src/paths.js';
+import { ensureOwnDataDir, resolvePaths } from '../src/paths.js';
 
 const HOME = join('/home', 'tester');
 const ROOT = join('/opt', 'checkout');
@@ -72,4 +74,16 @@ test('writing always goes to the own folder, even when a repo file is read', () 
   assert.equal(p.own.envFile, join(HOME, '.config', 'whatamievendoing', '.env'));
   assert.equal(p.own.configFile, join(HOME, '.config', 'whatamievendoing', 'config.json'));
   assert.equal(p.own.dataDir, join(HOME, '.local', 'share', 'whatamievendoing'));
+});
+
+test('the own data folder is made private, and a checkout data folder is left as it is', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'paths-'));
+  const own = resolvePaths({ env: { WHATAMIEVENDOING_HOME: join(dir, 'settings') }, home: HOME, root: ROOT, exists: none });
+  await ensureOwnDataDir(own);
+  assert.equal((await stat(own.dataDir)).mode & 0o777, 0o700);
+  // A checkout's data/ (used because the person's folder has none) is not created or changed here.
+  const checkout = resolvePaths({ env: { WHATAMIEVENDOING_HOME: join(dir, 'other') }, home: HOME, root: dir, exists: only(join(dir, 'data')) });
+  await makeDir(join(dir, 'data'), { mode: 0o755 });
+  await ensureOwnDataDir(checkout);
+  assert.equal((await stat(join(dir, 'data'))).mode & 0o777, 0o755);
 });

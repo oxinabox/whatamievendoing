@@ -7,8 +7,9 @@ import { ORG } from './settings.js';
 // Asks whether this login can see the organisation. Throws when it cannot; the message says what to do.
 export async function checkOrg({ token, fetch = globalThis.fetch }) {
   const { graphql } = createGithubClient({ token, fetch });
-  const data = await graphql('query Org($login: String!) { organization(login: $login) { login } }', { login: ORG });
-  if (!data?.organization) throw new Error(`GitHub did not show the ${ORG} organisation.`);
+  const data = await graphql('query Org($login: String!) { organization(login: $login) { login viewerIsAMember } }', { login: ORG });
+  // Being a member is what lets the search see the organisation's private PRs, so a non-member is refused too.
+  if (!data?.organization?.viewerIsAMember) throw new Error(`GitHub did not show the ${ORG} organisation.`);
 }
 
 // The first-run questions: the GitHub login, and the Linear key, which can be skipped. The organisation is fixed.
@@ -52,10 +53,11 @@ export function withKey(text, name, value) {
   return `${lines.join('\n')}\n`;
 }
 
-// Saves the key into the person's own .env (mode 600). The file is written even without a key, so a skipped setup
-// is not asked again: the file's presence marks the setup as done.
+// Saves the key into the person's own .env (mode 600). It starts from the .env in use, so a checkout's other
+// settings (its GitHub token, say) are copied over, and the checkout's file is left as it is. The file is written
+// even without a key, so a skipped setup is not asked again: the file's presence marks the setup as done.
 export async function saveSetup({ paths, linearKey }) {
-  const old = existsSync(paths.own.envFile) ? await readFile(paths.own.envFile, 'utf8') : '';
+  const old = existsSync(paths.envFile) ? await readFile(paths.envFile, 'utf8') : '';
   const text = linearKey ? withKey(old, 'LINEAR_API_KEY', linearKey) : old;
   await saveFiles({ dir: paths.own.settingsDir, files: [{ name: '.env', text, mode: 0o600 }] });
 }

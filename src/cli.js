@@ -16,12 +16,12 @@ import { linearSource, loadEnv } from './linear-source.js';
 import { buildBoard } from './model/board.js';
 import { readConfig } from './config.js';
 import { browserEnv } from './browser.js';
-import { makePrompt } from './prompt.js';
+import { SetupCancelled, makePrompt } from './prompt.js';
 import { checkOrg, runSetup, saveSetup } from './setup.js';
 import { ORG, settingsFrom } from './settings.js';
 import { createStore } from './store.js';
 import { startServer } from './server.js';
-import { resolvePaths } from './paths.js';
+import { ensureOwnDataDir, resolvePaths } from './paths.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webDir = join(root, 'web');
@@ -79,12 +79,18 @@ export function parseCli(args) {
 
 async function githubToken() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  // gh gets no Linear key: it has no use for one.
+  const env = { ...process.env };
+  delete env.LINEAR_API_KEY;
   try {
     // A time limit, so a stuck gh cannot hang the start.
-    const { stdout } = await promisify(execFile)('gh', ['auth', 'token'], { timeout: 10_000 });
+    const { stdout } = await promisify(execFile)('gh', ['auth', 'token'], { timeout: 10_000, env });
     if (stdout.trim()) return stdout.trim();
-  } catch {
-    // Fall through to the message below. gh's own error is not shown, so no token can leak.
+  } catch (err) {
+    // gh's own error is not shown, so no token can leak.
+    if (err.code === 'ENOENT') {
+      throw new Error('The GitHub CLI (gh) is not installed. Install it from cli.github.com, or set GITHUB_TOKEN, then start again.');
+    }
   }
   throw new Error('No GitHub token. Set GITHUB_TOKEN, or run `gh auth login` once, then start again.');
 }
@@ -164,6 +170,8 @@ export function setupDue({ command, firstRun, interactive }) {
 async function start({ command, port, noOpen }) {
   await checkGit();
   const paths = resolvePaths({ env: process.env, home: homedir(), root });
+  // Before anything writes to the data folder: the clones and the saved tickets.
+  await ensureOwnDataDir(paths);
   // No .env anywhere means the first start: the setup asks for the Linear key, when there is a terminal to ask in.
   const firstRun = !existsSync(paths.envFile);
   // Loads .env first, so the settings below can come from it.
@@ -175,31 +183,35 @@ async function start({ command, port, noOpen }) {
   // Read once here, so a change to config.json needs a restart, as the README says.
   const settings = settingsFrom({ env: process.env, config: await readConfig({ path: paths.configFile }) });
 
-  const prompt = interactive ? makePrompt({ input: process.stdin, output: process.stdout }) : null;
-  try {
-    if (setupDue({ command, firstRun, interactive })) {
+  // One GitHub token for the whole start, the one the setup checks.
+  const token = await githubToken();
+  if (setupDue({ command, firstRun, interactive })) {
+    const prompt = makePrompt({ input: process.stdin, output: process.stdout });
+    try {
       const { linearKey } = await runSetup({
         ask: prompt.ask,
         say: console.log,
         current: { hasLinearKey: Boolean(process.env.LINEAR_API_KEY) },
-        getToken: githubToken,
-        checkOrg: (token) => checkOrg({ token, fetch: globalThis.fetch }).catch((err) => {
+        getToken: async () => token,
+        checkOrg: (t) => checkOrg({ token: t, fetch: globalThis.fetch }).catch((err) => {
           throw new Error(`Could not see the ${ORG} organisation on GitHub (${err.message}). If it uses single sign-on, authorise this login for it on GitHub. Check the login with \`gh auth status\`, or set a working GITHUB_TOKEN.`);
         }),
         checkLinear: (apiKey) => checkLinearKey({ apiKey, fetch: globalThis.fetch }),
       });
+      // Ctrl+C during the key check: nothing is saved, and the start stops.
+      if (prompt.isCancelled()) throw new SetupCancelled();
       await saveSetup({ paths, linearKey });
       if (linearKey) process.env.LINEAR_API_KEY = linearKey;
       console.log(`Saved your settings in ${paths.own.settingsDir}.`);
       if (!process.env.LINEAR_API_KEY) console.log('Linear is skipped, so the board shows GitHub only. Run whatamievendoing setup to add a key.');
+    } finally {
+      // Closed before the board starts, so Ctrl+C later goes to the board's own shutdown.
+      prompt.close();
     }
-
-    const token = await githubToken();
-    const loadLinear = linearSource({ paths, fetch: globalThis.fetch });
-    await serve({ paths, settings, port, noOpen, token, loadLinear });
-  } finally {
-    prompt?.close();
   }
+
+  const loadLinear = linearSource({ paths, fetch: globalThis.fetch });
+  await serve({ paths, settings, port, noOpen, token, loadLinear });
 }
 
 // Runs the command line. Returns the exit code. Every message is one readable sentence, never a stack.

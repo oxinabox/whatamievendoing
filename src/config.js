@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import process from 'node:process';
 import { DEFAULT_HIDDEN, nameKey } from './hidden-labels.js';
 
 // config.json: the two hidden-label lists. Nothing else is set there.
@@ -52,15 +52,23 @@ export async function readConfig({ path }) {
   return parseConfig(config, path);
 }
 
-// Writes several files into one folder, made private (700). Each goes to a temporary name first and is renamed
-// only when all of them are written, so a failure part way leaves the old files. `mode` is the file mode.
+// Writes several files into one folder, made private (700, also when it already existed). Each goes to a random
+// temporary name, created exclusively, and is renamed only when all of them are written, so a failure part way
+// leaves the old files and no temporary file. `mode` is the file mode.
 export async function saveFiles({ dir, files }) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const temps = files.map((file) => ({ ...file, temp: join(dir, `.${file.name}.${process.pid}.tmp`) }));
-  for (const file of temps) {
-    await writeFile(file.temp, file.text, { mode: file.mode ?? 0o600 });
-  }
-  for (const file of temps) {
-    await rename(file.temp, join(dir, file.name));
+  await chmod(dir, 0o700);
+  const tag = randomBytes(12).toString('hex');
+  const temps = files.map((file) => ({ ...file, temp: join(dir, `.${file.name}.${tag}.tmp`) }));
+  try {
+    for (const file of temps) {
+      await writeFile(file.temp, file.text, { mode: file.mode ?? 0o600, flag: 'wx' });
+    }
+    for (const file of temps) {
+      await rename(file.temp, join(dir, file.name));
+    }
+  } catch (err) {
+    await Promise.all(temps.map((file) => rm(file.temp, { force: true })));
+    throw err;
   }
 }

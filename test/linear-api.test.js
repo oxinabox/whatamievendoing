@@ -148,7 +148,7 @@ test('the active cycles are asked for, and the tickets are asked for every activ
 
   await fetchLinear({ apiKey: KEY, fetch });
 
-  assert.match(calls[0].body.query, /cycles\(first: 50, filter: \{ isActive: \{ eq: true \} \}\)/);
+  assert.match(calls[0].body.query, /cycles\(first: 1, filter: \{ isActive: \{ eq: true \} \}\)/);
   const query = calls[1].body.query;
   assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ isActive: \{ eq: true \} \} \}\)/);
   assert.doesNotMatch(query, /cycleId|team/);

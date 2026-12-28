@@ -88,6 +88,7 @@ test('a start with no terminal and no GitHub login says what to run, and stops w
     await symlink(gitPath.trim(), join(bin, 'git'));
     const { code, stderr } = await runBin([], { env: { PATH: bin, GITHUB_TOKEN: '' } });
     assert.equal(code, 1);
+    assert.match(stderr, /cli\.github\.com/);
     assert.match(stderr, /GITHUB_TOKEN/);
     assert.doesNotMatch(stderr, /Organisation|organisation \(/);
   } finally {

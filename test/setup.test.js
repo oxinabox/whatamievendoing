@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { setImmediate } from 'node:timers';
 import { checkOrg, runSetup, saveSetup, withKey } from '../src/setup.js';
 import { makePrompt, SetupCancelled } from '../src/prompt.js';
 
@@ -131,8 +132,13 @@ test('checkOrg asks GitHub for the organisation, sends the token only to GitHub,
 });
 
 test('checkOrg passes when GitHub shows the organisation', async () => {
-  const fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ data: { organization: { login: 'cellbauhaus' } } }) });
+  const fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ data: { organization: { login: 'cellbauhaus', viewerIsAMember: true } } }) });
   await checkOrg({ token: 'made-up-token', fetch });
+});
+
+test('checkOrg refuses a login that can see the organisation but is not a member of it', async () => {
+  const fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ data: { organization: { login: 'cellbauhaus', viewerIsAMember: false } } }) });
+  await assert.rejects(checkOrg({ token: 'made-up-token', fetch }), (err) => /did not show the cellbauhaus organisation/.test(err.message));
 });
 
 test('withKey replaces the key line, adds it when missing, and keeps the other lines', () => {
@@ -143,7 +149,7 @@ test('withKey replaces the key line, adds it when missing, and keeps the other l
 test('saveSetup writes the key into .env in the own folder, with the file and folder modes, and no config.json', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'setup-save-'));
   try {
-    const paths = { own: { settingsDir: join(dir, 'home'), envFile: join(dir, 'home', '.env') } };
+    const paths = { own: { settingsDir: join(dir, 'home'), envFile: join(dir, 'home', '.env') }, envFile: join(dir, 'home', '.env') };
     await saveSetup({ paths, linearKey: KEY });
     assert.equal(await readFile(paths.own.envFile, 'utf8'), `LINEAR_API_KEY=${KEY}\n`);
     assert.equal((await stat(paths.own.envFile)).mode & 0o777, 0o600);
@@ -157,7 +163,7 @@ test('saveSetup writes the key into .env in the own folder, with the file and fo
 test('saveSetup keeps the other lines of an existing .env, and replaces only the key', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'setup-keep-'));
   try {
-    const paths = { own: { settingsDir: dir, envFile: join(dir, '.env') } };
+    const paths = { own: { settingsDir: dir, envFile: join(dir, '.env') }, envFile: join(dir, '.env') };
     await writeFile(paths.own.envFile, 'OTHER=keep\nLINEAR_API_KEY=old\n');
     await saveSetup({ paths, linearKey: KEY });
     assert.equal(await readFile(paths.own.envFile, 'utf8'), `OTHER=keep\nLINEAR_API_KEY=${KEY}\n`);
@@ -166,10 +172,30 @@ test('saveSetup keeps the other lines of an existing .env, and replaces only the
   }
 });
 
+test('a checkout .env is copied into the own file when the key is kept or replaced, and the checkout file is unchanged', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'setup-checkout-'));
+  try {
+    const checkout = join(dir, 'checkout.env');
+    const text = 'GITHUB_TOKEN=made-up-gh\nLINEAR_API_KEY=made-up-old\n';
+    await writeFile(checkout, text);
+    // Enter keeps the saved key: the own file gets the checkout's settings, the checkout is not touched.
+    const kept = { own: { settingsDir: join(dir, 'kept'), envFile: join(dir, 'kept', '.env') }, envFile: checkout };
+    await saveSetup({ paths: kept, linearKey: undefined });
+    assert.equal(await readFile(kept.own.envFile, 'utf8'), text);
+    // A new key: the GitHub token stays, and the key is replaced once.
+    const replaced = { own: { settingsDir: join(dir, 'new'), envFile: join(dir, 'new', '.env') }, envFile: checkout };
+    await saveSetup({ paths: replaced, linearKey: KEY });
+    assert.equal(await readFile(replaced.own.envFile, 'utf8'), `GITHUB_TOKEN=made-up-gh\nLINEAR_API_KEY=${KEY}\n`);
+    assert.equal(await readFile(checkout, 'utf8'), text);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a skipped setup still writes an empty .env, so the next start does not ask again', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'setup-skip-'));
   try {
-    const paths = { own: { settingsDir: dir, envFile: join(dir, '.env') } };
+    const paths = { own: { settingsDir: dir, envFile: join(dir, '.env') }, envFile: join(dir, '.env') };
     await saveSetup({ paths, linearKey: undefined });
     assert.equal(await readFile(paths.own.envFile, 'utf8'), '');
     assert.equal((await stat(paths.own.envFile)).mode & 0o777, 0o600);
@@ -189,6 +215,39 @@ test('the prompt reads answers from input, and an end of input cancels the quest
   input.end();
   await assert.rejects(second, (err) => err instanceof SetupCancelled);
   assert.match(output.join(''), /Name: /);
+});
+
+test('a typed key is not on the screen, even after Enter and an Up arrow (history)', async () => {
+  // A fake terminal: input says it is a TTY, so readline edits lines and keeps history as it does for a real one.
+  const input = new PassThrough();
+  input.isTTY = true;
+  input.setRawMode = () => {};
+  const shown = [];
+  const prompt = makePrompt({ input, output: { write: (text) => shown.push(text) } });
+  const answer = prompt.ask('Key: ', { secret: true });
+  input.write(`${KEY}\r`);
+  assert.equal(await answer, KEY);
+  // Typed again before the next question: still muted, so it is not echoed.
+  input.write(KEY);
+  input.write('\x1b[A');
+  await new Promise((resolve) => setImmediate(resolve));
+  const next = prompt.ask('Name: ');
+  input.write('\x1b[A\r');
+  await next;
+  prompt.close();
+  assertNoKey(shown, [KEY]);
+});
+
+test('Ctrl+C while the key is being checked (no question waiting) is seen by the caller', async () => {
+  const input = new PassThrough();
+  const prompt = makePrompt({ input, output: { write: () => {} } });
+  assert.equal(prompt.isCancelled(), false);
+  const typed = prompt.ask('Key: ', { secret: true });
+  input.write(`${KEY}\r`);
+  await typed;
+  prompt.cancel();
+  assert.equal(prompt.isCancelled(), true);
+  prompt.close();
 });
 
 test('the prompt cancel (Ctrl+C) rejects the question in progress', async () => {

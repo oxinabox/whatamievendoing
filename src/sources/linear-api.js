@@ -19,11 +19,10 @@ const NESTED = {
 // `after` is given only on the follow-up call for one issue's list.
 const connection = (name, after = '') => `${name}(first: ${NESTED[name].first}${after}) { pageInfo { hasNextPage endCursor } nodes { ${NESTED[name].fields} } }`;
 
-// The active cycles the key can see, in every team. The first one names the snapshot's cycle.
-// shortcut: reads the first 50 active cycles only, upgrade to paging them if a person ever has more.
+// One active cycle, the first the key can see: it names the snapshot's cycle. The tickets come from ISSUES_QUERY.
 const CYCLE_QUERY = `query Cycles {
   viewer { id }
-  cycles(first: 50, filter: { isActive: { eq: true } }) { nodes { id name number startsAt endsAt } }
+  cycles(first: 1, filter: { isActive: { eq: true } }) { nodes { id name number startsAt endsAt } }
 }`;
 
 // The tickets of every active cycle the key can see, so the board shows what Linear shows now.

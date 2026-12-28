@@ -19,7 +19,8 @@ export function makePrompt({ input, output }) {
       done();
     },
   });
-  const rl = createInterface({ input, output: sink, terminal: Boolean(input.isTTY) });
+  // historySize 0: a key typed here is not kept for the Up arrow to bring back.
+  const rl = createInterface({ input, output: sink, terminal: Boolean(input.isTTY), historySize: 0 });
   let pending = null;
   let closed = false;
 
@@ -45,17 +46,21 @@ export function makePrompt({ input, output }) {
           reject(new SetupCancelled());
           return;
         }
+        // Clears what was typed ahead, so the next question does not redraw it on screen.
+        if (input.isTTY) rl.write(null, { ctrl: true, name: 'u' });
         output.write(question);
         muted = secret;
         pending = reject;
+        // A secret answer stays muted until the next question, so nothing typed later shows it.
         rl.question('', (answer) => {
-          muted = false;
           pending = null;
           if (secret) output.write('\n');
           resolve(answer);
         });
       });
     },
+    // True after Ctrl+C or the end of input, even when no question was waiting (a key check can be cancelled).
+    isCancelled: () => closed,
     cancel,
     close() {
       rl.close();

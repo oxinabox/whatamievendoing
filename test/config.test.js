@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, mkdir, readdir, stat, chmod, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
-import { readConfig } from '../src/config.js';
+import { readConfig, saveFiles } from '../src/config.js';
 import { DEFAULT_HIDDEN } from '../src/hidden-labels.js';
 
 const tempDir = await mkdtemp(join(tmpdir(), 'config-'));
@@ -73,6 +73,25 @@ test('the organisation and Linear settings are not config.json keys, so a file w
     await assert.rejects(readConfig({ path }), (err) => err instanceof Error
       && err.message.includes(path) && err.message.includes(Object.keys(body)[0]));
   }
+});
+
+test('saveFiles makes an existing folder private, writes private files, and leaves no temporary file', async () => {
+  const dir = join(tempDir, 'existing-folder');
+  await mkdir(dir, { mode: 0o755 });
+  await chmod(dir, 0o755);
+  await saveFiles({ dir, files: [{ name: 'secret.txt', text: 'made-up' }] });
+  assert.equal((await stat(dir)).mode & 0o777, 0o700);
+  assert.equal((await stat(join(dir, 'secret.txt'))).mode & 0o777, 0o600);
+  assert.deepEqual(await readdir(dir), ['secret.txt']);
+});
+
+test('a save that fails part way leaves the old file and no temporary file', async () => {
+  const dir = join(tempDir, 'failing-save');
+  await saveFiles({ dir, files: [{ name: 'keep.txt', text: 'old' }] });
+  await assert.rejects(saveFiles({ dir, files: [{ name: 'keep.txt', text: 'new' }, { name: 'bad.txt', text: 42 }] }));
+  assert.deepEqual((await readdir(dir)).sort(), ['keep.txt']);
+  assert.equal(await readFile(join(dir, 'keep.txt'), 'utf8'), 'old');
+  await rm(dir, { recursive: true, force: true });
 });
 
 test('the committed config.json is valid and hides the Triage group', async () => {
