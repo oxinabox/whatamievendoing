@@ -15,7 +15,7 @@ const NESTED = {
   inverseRelations: { first: 20, fields: 'type issue { id identifier title url state { name type } }' },
   attachments: { first: 10, fields: 'sourceType title url' },
   // Every change to the ticket: its cycle and its status, with the time of each.
-  history: { first: 50, fields: 'createdAt fromCycleId toCycleId fromStateId toStateId fromState { name type } toState { name type }' },
+  history: { first: 50, fields: 'createdAt fromCycleId toCycleId toStateId' }, // only what the ages read (src/model/ages.js)
 };
 // `after` is given only on the follow-up call for one issue's list.
 const connection = (name, after = '') => `${name}(first: ${NESTED[name].first}${after}) { pageInfo { hasNextPage endCursor } nodes { ${NESTED[name].fields} } }`;

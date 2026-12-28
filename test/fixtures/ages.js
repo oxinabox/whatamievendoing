@@ -45,7 +45,7 @@ function issue(n, { created, history = [], assignee = 'Me' }) {
     title: `Made-up ticket ${n}`,
     url: `https://linear.app/acme/issue/${id}`,
     createdAt: at(created),
-    history: { nodes: history.map(([days, change]) => ({ createdAt: at(days), fromCycleId: null, toCycleId: change.cycle ?? null, fromStateId: null, toStateId: change.status ? 'st-fx' : null, fromState: null, toState: change.status ? { name: change.status, type: 'started' } : null })) },
+    history: { nodes: history.map(([days, change]) => ({ createdAt: at(days), fromCycleId: null, toCycleId: change.cycle ?? null, toStateId: change.status ? 'st-fx' : null })) },
     attachments: { nodes: [] },
     inverseRelations: { nodes: [] },
     relations: { nodes: [] },

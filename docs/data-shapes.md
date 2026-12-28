@@ -142,7 +142,7 @@ Issue:
 | `inverseRelations` | `{ nodes: [{ type, issue }] }` | no | `type` is `blocks` or `related`. A `blocks` entry means `issue` blocks this ticket. |
 | `attachments` | `{ nodes: [{ sourceType, title, url }] }` | no | GitHub PRs linked to the ticket have `sourceType` `github`. |
 | `createdAt` | string | yes | Optional. When the ticket was created. A snapshot saved before ages existed has none, and the ticket shows no bolt. |
-| `history` | `{ nodes: [{ createdAt, fromCycleId, toCycleId, fromStateId, toStateId, fromState, toState }] }` | yes | Optional. The ticket's changes, read in full with paging (`readAll`), as Linear lists them. `fromState` and `toState` are `{ name, type }` or null, and each cycle or state id is a string or null. A snapshot saved before ages existed has none. |
+| `history` | `{ nodes: [{ createdAt, fromCycleId, toCycleId, toStateId }] }` | yes | Optional. The ticket's changes, read in full with paging (`readAll`), as Linear lists them. Each cycle or state id is a string or null. Only these four fields are asked for, as the ages read nothing else. A snapshot saved before ages existed has none. |
 
 `relatedIssue` and `issue` are linked tickets. They hold `id`, `identifier`, `title`, `url` and `state`. Only tickets in the cycle carry the full Issue shape.
 

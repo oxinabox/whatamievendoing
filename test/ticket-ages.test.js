@@ -12,12 +12,12 @@ const DONE = { name: 'Done', type: 'completed' };
 
 // A change to the ticket, with only the fields that changed set. Cycle and status are separate changes, as Linear gives them.
 const change = (minute, over = {}) => ({
-  createdAt: t(minute), fromCycleId: null, toCycleId: null, fromStateId: null, toStateId: null, fromState: null, toState: null, ...over,
+  createdAt: t(minute), fromCycleId: null, toCycleId: null, toStateId: null, ...over,
 });
 const intoCycle = (minute, cycle = CYCLE_A) => change(minute, { toCycleId: cycle });
 const outOfCycle = (minute, from = CYCLE_A) => change(minute, { fromCycleId: from });
 const moveCycle = (minute, from, to) => change(minute, { fromCycleId: from, toCycleId: to });
-const toStatus = (minute, state = STARTED, from = null) => change(minute, { toStateId: `st_${state.name}`, toState: state, fromState: from });
+const toStatus = (minute, state = STARTED) => change(minute, { toStateId: `st_${state.name}` });
 
 // A ticket as the Linear snapshot has it, with the two fields the ages need.
 const ticket = (history, over = {}) => ({ createdAt: CREATED, history: { nodes: history }, ...over });

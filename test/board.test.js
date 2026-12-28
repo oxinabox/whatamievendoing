@@ -664,7 +664,7 @@ test('a ticket node has its cycle and status times from its history, and a PR no
   const changed = JSON.parse(JSON.stringify(linear));
   const ticket = issueOf(changed.data.issues.nodes, 'ROCK-110');
   ticket.createdAt = '2026-12-01T09:00:00.000Z';
-  ticket.history = { nodes: [{ createdAt: '2026-12-05T09:00:00.000Z', fromCycleId: null, toCycleId: null, fromStateId: 's1', toStateId: 's2', fromState: STARTED, toState: DONE }] };
+  ticket.history = { nodes: [{ createdAt: '2026-12-05T09:00:00.000Z', fromCycleId: null, toCycleId: null, toStateId: 's2' }] };
   const v = buildBoardViews({ github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views.me;
   const node = find(v.nodes, (n) => n.id === 'ticket:ROCK-110', 'ROCK-110');
   assert.deepEqual([node.openSince, node.waitingSince], ['2026-12-01T09:00:00.000Z', '2026-12-05T09:00:00.000Z']);

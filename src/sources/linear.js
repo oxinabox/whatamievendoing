@@ -18,15 +18,12 @@ const whenPresent = (rule) => ({ whenPresent: rule });
 
 const status = { name: str, type: statusType };
 const ticketRef = { id: str, identifier: str, title: str, url: str, state: status };
-// One change to a ticket: a cycle or a status moved from one value to another, and null where it did not change.
+// One change to a ticket: a cycle or a status it moved to or from, and null where it did not change. Only what the ages read.
 const change = {
   createdAt: str,
   fromCycleId: nullable(str),
   toCycleId: nullable(str),
-  fromStateId: nullable(str),
   toStateId: nullable(str),
-  fromState: nullable(status),
-  toState: nullable(status),
 };
 const issue = {
   id: str,

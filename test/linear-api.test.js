@@ -74,7 +74,7 @@ const issueNode = (n, over = {}) => ({
 });
 // One change to a ticket, as Linear gives it. Only the fields that changed are set; the others are null.
 const change = (at, over = {}) => ({
-  createdAt: at, fromCycleId: null, toCycleId: null, fromStateId: null, toStateId: null, fromState: null, toState: null, ...over,
+  createdAt: at, fromCycleId: null, toCycleId: null, toStateId: null, ...over,
 });
 const blocker = (n) => ({
   type: 'blocks',
@@ -171,8 +171,8 @@ test('each selection asks for the fields the snapshot needs, inside the selectio
     'updatedAt', 'createdAt', 'state', 'assignee', 'project', 'labels', 'inverseRelations', 'attachments', 'history'], 'an issue');
   const history = block(node, 'history(first: 50) {');
   expectFields(own(block(history, 'pageInfo {')), ['hasNextPage', 'endCursor'], 'the history pageInfo');
-  expectFields(own(block(history, 'nodes {')), ['createdAt', 'fromCycleId', 'toCycleId', 'fromStateId', 'toStateId', 'fromState', 'toState'], 'a change');
-  expectFields(own(block(block(history, 'nodes {'), 'fromState {')), ['name', 'type'], 'a change from-state');
+  // Only what the ages read: when, which cycle it came from and went to, and the state it went to.
+  assert.deepEqual([...own(block(history, 'nodes {'))].sort(), ['createdAt', 'fromCycleId', 'toCycleId', 'toStateId'], 'a change reads exactly these');
   expectFields(own(block(node, 'state {')), ['name', 'type'], 'an issue state');
   expectFields(own(block(node, 'assignee {')), ['id', 'name', 'displayName', 'avatarUrl'], 'an assignee');
   expectFields(own(block(node, 'project {')), ['name'], 'a project');
