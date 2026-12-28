@@ -27,27 +27,27 @@ test('spans read in hours, days, then weeks, always rounded down', () => {
 });
 
 test('a PR says both ages in words: open, and what it waits for', () => {
-  assert.equal(ageLine(pr(), NOW), 'Open 3 weeks, waiting for the reviewer 5 days');
-  assert.equal(ageLine(pr({ turn: 'author' }), NOW), 'Open 3 weeks, waiting for the author 5 days');
+  assert.equal(ageLine(pr(), NOW), 'Open for 3 weeks, waiting for the reviewer for 5 days');
+  assert.equal(ageLine(pr({ turn: 'author' }), NOW), 'Open for 3 weeks, waiting for the author for 5 days');
 });
 
 test('an approved PR says it was approved, however its CI or conflict turn reads', () => {
   for (const turn of ['ready', 'ci-pending', 'ci-failing', 'author']) {
-    assert.equal(ageLine(pr({ turn, approved: true }), NOW), 'Open 3 weeks, approved 5 days ago', turn);
+    assert.equal(ageLine(pr({ turn, approved: true }), NOW), 'Open for 3 weeks, approved 5 days ago', turn);
   }
 });
 
 test('a ticket says how long it was in cycles, and how long in its status', () => {
-  assert.equal(ageLine(ticket(), NOW), 'In cycles 3 weeks, In Progress for 5 days');
+  assert.equal(ageLine(ticket(), NOW), 'In cycles for 3 weeks, In Progress for 5 days');
 });
 
 test('the tooltip breaks the words after the comma, one line each; the screen reader text stays on one line', () => {
-  assert.deepEqual(ageLines(pr(), NOW), ['Open 3 weeks,', 'waiting for the reviewer 5 days']);
-  assert.deepEqual(ageLines(pr({ turn: 'author' }), NOW), ['Open 3 weeks,', 'waiting for the author 5 days']);
-  assert.deepEqual(ageLines(pr({ turn: 'author', approved: true }), NOW), ['Open 3 weeks,', 'approved 5 days ago']);
-  assert.deepEqual(ageLines(ticket(), NOW), ['In cycles 3 weeks,', 'In Progress for 5 days']);
-  assert.deepEqual(ageLines(pr({ turn: 'ci-failing' }), NOW), ['Open 3 weeks']);
-  assert.equal(ageLine(ticket(), NOW), 'In cycles 3 weeks, In Progress for 5 days');
+  assert.deepEqual(ageLines(pr(), NOW), ['Open for 3 weeks,', 'waiting for the reviewer for 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'author' }), NOW), ['Open for 3 weeks,', 'waiting for the author for 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'author', approved: true }), NOW), ['Open for 3 weeks,', 'approved 5 days ago']);
+  assert.deepEqual(ageLines(ticket(), NOW), ['In cycles for 3 weeks,', 'In Progress for 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'ci-failing' }), NOW), ['Open for 3 weeks']);
+  assert.equal(ageLine(ticket(), NOW), 'In cycles for 3 weeks, In Progress for 5 days');
 });
 
 test('a draft, a branch, or a card with a missing age says nothing, and has no bolt', () => {
@@ -68,5 +68,5 @@ test('the shares are the curve at each age: the first at 84 days, the second at 
 test('an age from clocks that differ, a time in the future, is no age', () => {
   const shares = sharesOf(pr({ openSince: new Date(NOW + DAY).toISOString(), waitingSince: ago(5) }), NOW);
   assert.equal(shares.open, 0);
-  assert.equal(ageLine(pr({ openSince: new Date(NOW + DAY).toISOString() }), NOW), 'Open less than an hour, waiting for the reviewer 5 days');
+  assert.equal(ageLine(pr({ openSince: new Date(NOW + DAY).toISOString() }), NOW), 'Open for less than an hour, waiting for the reviewer for 5 days');
 });

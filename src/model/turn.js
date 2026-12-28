@@ -99,4 +99,3 @@ export function prStatus(pr) {
   const turn = approved && pr.mergeable === 'CONFLICTING' ? 'author' : approved ? ciTurn(pr.ci) : state;
   return { turn, approved, reviews, openSince, waitingSince };
 }
-

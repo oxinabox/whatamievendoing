@@ -80,7 +80,7 @@ test('an age tooltip on a card opens over it but leaves the reviewer lists alone
   const { root, tip } = setup();
   const card = env.document.createElement('a');
   card.className = 'card';
-  card.setAttribute('data-tip', JSON.stringify(['Open 3 weeks, waiting for the reviewer 5 days']));
+  card.setAttribute('data-tip', JSON.stringify(['Open for 3 weeks, waiting for the reviewer for 5 days']));
   place(card, 600, 400, 200, 110);
   root.dispatchEvent(new FakeEvent('pointerover', { target: card, relatedTarget: null, clientX: 605, clientY: 405 }));
   assert.equal(isOpen(tip), true);
