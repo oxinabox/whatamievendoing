@@ -43,16 +43,21 @@ export function spanText(days) {
   return whole < 14 ? plural(whole, 'day') : plural(Math.floor(whole / 7), 'week');
 }
 
-// The words for both ages, as a tooltip and a screen reader hear them. Null when the card has no ages.
-// A PR: "Open 3 weeks, waiting for the reviewer 5 days". An approved PR: "Open 3 weeks, approved 5 days ago".
-// A ticket: "In cycles 3 weeks, In Progress for 5 days".
-export function ageLine(node, now) {
+// The words for both ages, one line each, as the tooltip shows them. Null when the card has no ages.
+// A PR: ["Open 3 weeks,", "waiting for the reviewer 5 days"]. An approved PR: ["Open 3 weeks,", "approved 5 days ago"].
+// A ticket: ["In cycles 3 weeks,", "In Progress for 5 days"]. A PR with only its first part has one line.
+export function ageLines(node, now) {
   const ages = agesOf(node, now);
   if (!ages) return null;
-  if (node.kind === 'ticket') return `In cycles ${spanText(ages.open)}, ${node.status} for ${spanText(ages.waiting)}`;
+  if (node.kind === 'ticket') return [`In cycles ${spanText(ages.open)},`, `${node.status} for ${spanText(ages.waiting)}`];
   if (node.kind !== 'pr') return null;
   const open = `Open ${spanText(ages.open)}`;
-  if (node.approved) return `${open}, approved ${spanText(ages.waiting)} ago`;
+  if (node.approved) return [`${open},`, `approved ${spanText(ages.waiting)} ago`];
   const who = { reviewer: 'the reviewer', author: 'the author' }[node.turn];
-  return who ? `${open}, waiting for ${who} ${spanText(ages.waiting)}` : open;
+  return who ? [`${open},`, `waiting for ${who} ${spanText(ages.waiting)}`] : [open];
+}
+
+// The same words on one line, as a screen reader hears them. Null when the card has no ages.
+export function ageLine(node, now) {
+  return ageLines(node, now)?.join(' ') ?? null;
 }

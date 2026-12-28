@@ -24,7 +24,7 @@ test('the view buttons and Age Lightning each take their own row, so they stay p
   const status = readFileSync(new URL('../../web/css/status.css', import.meta.url), 'utf8');
   assert.match(status, /\.board-chrome \.view-switch \{[^}]*flex: none[^}]*\}/);
   assert.match(status, /\.board-chrome \.view-switch \{[^}]*flex-basis: 100%/);
-  assert.match(status, /\.board-chrome \.age-switch \{[^}]*flex-basis: 100%/);
+  assert.match(status, /\.board-chrome \.age-switch \{ flex: none; \}/, 'as wide as its words, not a whole row');
 });
 
 test('the Age Lightning switch shows a focus ring when its box has keyboard focus', () => {

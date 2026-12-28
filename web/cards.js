@@ -1,7 +1,7 @@
 /* global document */
 // One card per board node. A card is drawn from its node alone: no position, no listeners.
 // Text from outside is only ever set as text, and only http(s) URLs become links.
-import { ageLine, sharesOf } from './age.js';
+import { ageLine, ageLines, sharesOf } from './age.js';
 import { dressBolt } from './bolt.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -360,8 +360,8 @@ export function labelOf(node, now) {
 export function dressCard(card, node, now, pad, box) {
   if (box) dressBolt(card, sharesOf(node, now), pad, box); // with the switch off no bolt is worked on at all
   card.setAttribute('aria-label', labelOf(node, now));
-  const line = ageLine(node, now);
-  if (line) card.setAttribute('data-tip', JSON.stringify([line]));
+  const lines = ageLines(node, now);
+  if (lines) card.setAttribute('data-tip', JSON.stringify(lines));
   else card.removeAttribute('data-tip');
 }
 

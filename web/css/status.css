@@ -67,7 +67,7 @@
 /* Each takes a whole row, so where the view buttons and the switch sit does not depend on how wide the status box is,
    and the Me and Team buttons stay put when the view changes. */
 .board-chrome .view-switch { flex: none; flex-basis: 100%; display: flex; gap: 4px; }
-.board-chrome .age-switch { flex-basis: 100%; }
+.board-chrome .age-switch { flex: none; } /* its row is the one after the view buttons, which fill theirs */
 .board-chrome .view-link,
 .board-chrome .age-switch {
   box-sizing: border-box;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ageLine, sharesOf, spanText } from '../../web/age.js';
+import { ageLine, ageLines, sharesOf, spanText } from '../../web/age.js';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-27T12:00:00Z');
@@ -38,6 +38,15 @@ test('an approved PR says it was approved, however its CI or conflict turn reads
 });
 
 test('a ticket says how long it was in cycles, and how long in its status', () => {
+  assert.equal(ageLine(ticket(), NOW), 'In cycles 3 weeks, In Progress for 5 days');
+});
+
+test('the tooltip breaks the words after the comma, one line each; the screen reader text stays on one line', () => {
+  assert.deepEqual(ageLines(pr(), NOW), ['Open 3 weeks,', 'waiting for the reviewer 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'author' }), NOW), ['Open 3 weeks,', 'waiting for the author 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'author', approved: true }), NOW), ['Open 3 weeks,', 'approved 5 days ago']);
+  assert.deepEqual(ageLines(ticket(), NOW), ['In cycles 3 weeks,', 'In Progress for 5 days']);
+  assert.deepEqual(ageLines(pr({ turn: 'ci-failing' }), NOW), ['Open 3 weeks']);
   assert.equal(ageLine(ticket(), NOW), 'In cycles 3 weeks, In Progress for 5 days');
 });
 

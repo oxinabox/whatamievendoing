@@ -71,7 +71,7 @@ test('a card with both ages gets its bolt, its words and its tooltip; a card wit
   const a = cardIn(bundleOf(cards, 'a')), b = cardIn(bundleOf(cards, 'b'));
   assert.equal(bolts(a).length, 2);
   assert.match(a.attributes['aria-label'], /Open 3 weeks, waiting for the reviewer 1 day\./);
-  assert.equal(JSON.parse(a.attributes['data-tip']).length, 1);
+  assert.deepEqual(JSON.parse(a.attributes['data-tip']), ['Open 3 weeks,', 'waiting for the reviewer 1 day']);
   assert.equal(bolts(b).length, 0);
   assert.equal(b.attributes['data-tip'], undefined);
   assert.doesNotMatch(b.attributes['aria-label'], /Open/);
@@ -83,7 +83,7 @@ test('with the switch off there are no bolts, but the words and the tooltip stay
   const a = cardIn(bundleOf(cards, 'a'));
   assert.equal(bolts(a).length, 0);
   assert.match(a.attributes['aria-label'], /Open 3 weeks/);
-  assert.equal(JSON.parse(a.attributes['data-tip']).length, 1);
+  assert.equal(JSON.parse(a.attributes['data-tip'])[0], 'Open 3 weeks,');
 });
 
 test('ticking the switch draws every bolt at once with no card moving, and unticking removes them', () => {
@@ -166,16 +166,6 @@ test('a card the refresh did not change gets a longer bolt, a new colour and new
   }
 });
 
-test('a refresh draws every bolt again, so the ages move on while the page is open', () => {
-  const { canvas, cards } = makeCanvas(storageOf(null));
-  canvas.show(boardOf([aged('a')]));
-  env.runFrames();
-  const before = boltOf(cardIn(bundleOf(cards, 'a')));
-  canvas.show(boardOf([aged('a')]));
-  env.runFrames();
-  assert.notEqual(boltOf(cardIn(bundleOf(cards, 'a'))), before);
-});
-
 test('a zoom does not draw any bolt again', () => {
   const { canvas, root, cards } = makeCanvas(storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: {} }));
   canvas.show(boardOf([aged('a'), aged('b')]));
@@ -195,7 +185,7 @@ test('hovering a card with ages opens its words in the tooltip, and a card with 
   dressCard(bCard, bare('b'), Date.now(), [0, 0, 0, 0]);
   tip.enter(aCard, { clientX: 5, clientY: 5, buttons: 0 });
   assert.equal(tip.el.classList.contains('open'), true);
-  assert.equal(tip.el.children[0].textContent, 'Open 3 weeks, waiting for the reviewer 1 day');
+  assert.deepEqual(tip.el.children.map((line) => line.textContent), ['Open 3 weeks,', 'waiting for the reviewer 1 day']);
   tip.hide();
   tip.enter(bCard, { clientX: 9, clientY: 9, buttons: 0 });
   assert.equal(tip.el.classList.contains('open'), false);
