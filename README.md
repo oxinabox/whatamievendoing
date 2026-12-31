@@ -68,6 +68,10 @@ The board has two views, built from the same tickets and PRs.
 
 Switch with the Me and Team links beside the status pill at the top left. The current view is in bold and underlined. Each view keeps its own card positions, zoom and pan, so switching back finds the board where you left it.
 
+## Ages on the cards
+
+A PR card has a bolt for how long it has been open and how long it has waited for its next turn. A ticket card has one for how long it has been in a cycle and how long it has had its status. The bolt grows with the days and is full at about 12 weeks for the first age and 6 weeks for the second. Hover a card, or use a screen reader, to read both ages in words. The bolts are off until you tick **Age Lightning** beside the Me and Team links. Your choice is remembered in this browser and is the same for both views. The words and tooltips are there either way. A card with no ages has no bolt. A draft PR, a branch, and a ticket that is only a blocker outside the cycle have none. The rules are in [Ages](docs/data-shapes.md#ages).
+
 ## Move around
 
 - Drag a card to move it. Drag a cloud (a group, or a subgroup inside one) to move all its cards together.

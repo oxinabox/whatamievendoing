@@ -34,6 +34,9 @@
   --focus: light-dark(#4b1fb8, #ffd23f);
   --focus-halo: light-dark(#ffffff, #000000);
   --outline: light-dark(#14213d, #9cc5ff);
+  --age-purple: light-dark(#7a22e6, #b98cff);
+  --age-white: light-dark(#ffffff, #ffffff);
+  --age-glow: light-dark(#b23cff, #d08bff);
 
   --button-bg: #ffd23f;
   --button-ink: light-dark(#14213d, #14213d);

@@ -48,6 +48,8 @@ const issue = {
   labels: conn([{ name: 'backend', color: '#4ea7fc' }]),
   inverseRelations: conn([]),
   attachments: conn([]),
+  history: conn([]),
+  createdAt: '2026-12-10T09:00:00.000Z',
 };
 
 // A Linear that answers like the real one, with one cycle and one ticket. `mode` says what happens next.

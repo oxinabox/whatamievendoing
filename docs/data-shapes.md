@@ -141,6 +141,8 @@ Issue:
 | `relations` | `{ nodes: [{ type, relatedIssue }] }` | yes | Optional. The board never reads it. |
 | `inverseRelations` | `{ nodes: [{ type, issue }] }` | no | `type` is `blocks` or `related`. A `blocks` entry means `issue` blocks this ticket. |
 | `attachments` | `{ nodes: [{ sourceType, title, url }] }` | no | GitHub PRs linked to the ticket have `sourceType` `github`. |
+| `createdAt` | string | yes | Optional. When the ticket was created. A snapshot saved before ages existed has none, and the ticket shows no bolt. |
+| `history` | `{ nodes: [{ createdAt, fromCycleId, toCycleId, toStateId }] }` | yes | Optional. The ticket's changes, read in full with paging (`readAll`), as Linear lists them. Each cycle or state id is a string or null. Only these four fields are asked for, as the ages read nothing else. A snapshot saved before ages existed has none. |
 
 `relatedIssue` and `issue` are linked tickets. They hold `id`, `identifier`, `title`, `url` and `state`. Only tickets in the cycle carry the full Issue shape.
 
@@ -199,6 +201,7 @@ Nodes have no bundle field. The `bundles` list says which nodes belong together.
 | `approved` | bool | no | See [Turn](#turn). |
 | `turn` | string | no | `ready`, `ci-pending`, `ci-failing`, `reviewer`, `author` or `draft`. |
 | `reviews` | array | no | See [Reviews](#reviews). |
+| `openSince`, `waitingSince` | string or null | yes | See [Ages](#ages). Null for a draft and for a branch. |
 
 `ticket` nodes add:
 
@@ -213,6 +216,7 @@ Nodes have no bundle field. The `bundles` list says which nodes belong together.
 | `estimate` | number or null | yes | Linear's estimate, the points. 0 is an estimate. Null when Linear has none. A blocker outside the cycle has no `estimate` field at all, because its estimate is not known. |
 | `labels` | array of `{ name, color }` | no | Empty for a blocker outside the cycle. Labels hidden by `config.json` are left out, and no group is kept. |
 | `description` | string or null | yes | Null only for a blocker outside the cycle. |
+| `openSince`, `waitingSince` | string or null | yes | See [Ages](#ages). Both null for a blocker outside the cycle. |
 
 A ticket that is only a blocker outside the cycle is built from its inverse-relation object, which holds only `identifier`, `title`, `url` and `state`. It has no `assignee` field, its `avatarUrl` and `description` are null, `mine` is false, `priority` is null, `labels` is `[]` and it has no `estimate` field.
 
@@ -250,7 +254,7 @@ A `blocked-by` link exists when both tickets are shown and the blocked one is un
 
 ### Turn
 
-`prTurn(pr)` in `src/model/turn.js` applies these rules to one PR and returns `{ turn, approved, reviews }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
+`prStatus(pr)` in `src/model/turn.js` applies these rules to one PR, once, and returns `{ turn, approved, reviews, openSince, waitingSince }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
 
 1. If `isDraft`, the turn is `draft`.
 2. Otherwise, replay the timeline. Collect these events, in time order:
@@ -366,6 +370,14 @@ The stack links for `#150`/`#151` and `#140`/`#141` are both in the fixture. `#1
 
 The mismatch in stack 12 is deliberate. `#151` sits above `#150` in GitHub's stack, but its `baseRefName` is `main`, not `#150`'s head `flag-part-1`. So `#150`/`#151` is a stack known only from GitHub's entries. If `#151`'s base matched `#150`'s head, it would become a second "known from both" case and the GitHub-only case would be lost.
 
+### Ages
+
+Each card that has ages gets `openSince` and `waitingSince`: an ISO time, or null. Null means no bolt on that card, and it is not an error. Old snapshots and blockers outside a cycle give null.
+
+- A PR's `openSince` is when it last left draft, or its `createdAt` if it never was a draft. A draft has both null. `waitingSince` is when its turn last changed (reviewer, author or approved), or `openSince` if it never changed. CI does not restart it.
+- A ticket's `openSince` is the first time it was added to any cycle. Moving it from one cycle to another does not restart it. Moving it to no cycle does. `waitingSince` is its last status change, or its `createdAt`.
+- The bolt's share is `min(1, ln(1 + d / 0.8) / ln(1 + cap / 0.8))` for `d` days, with cap 84 for the first age and 42 for the second. A negative age counts as 0.
+
 ### Ordering
 
 Nodes are sorted by group order, then by `id` as a plain string comparison. Extra nodes (group null) come last, sorted by `id` the same way. Links are sorted by `id`.
@@ -383,7 +395,7 @@ Names and arguments only.
 
 - `src/sources/github.js`: `fetchGithub({ org, graphql, rest })`, returns the GitHub snapshot. Throws an `Error` with a readable message on failure.
 - `src/sources/linear.js`: `readLinear({ path })`, returns the Linear snapshot. Throws an `Error` with a readable message on failure.
-- `src/model/turn.js`: `prTurn(pr)`, returns `{ turn, approved, reviews }`.
+- `src/model/turn.js`: `prStatus(pr)`, returns `{ turn, approved, reviews, openSince, waitingSince }`.
 - `src/model/stacks.js`: `findStacks(prs, branches)`, returns the `stack` links between PR and branch ids. Matches within one repository only.
 - `src/model/grouping.js`: `chooseGroup(bundle)`, returns `{ group, subgroup }`, or null. `bundle` is `{ viewer: { id, login }, tickets, prs }`, where each ticket carries `prs` (its open PRs) and each PR carries `turn` and `reviews`. `isFinished(ticket)`, returns whether the ticket is finished. `chooseTeamGroup(bundle)`, the team view's grouping, with the same arguments and return.
 - `src/model/board.js`: `buildBoard({ github, linear, errors, now })`, returns `{ builtAt, sources, views: { me, team } }`. `github` and `linear` are a snapshot or null; for Linear, a snapshot with no `data` gives no nodes. `errors` is `{ github, linear }`, each a string or null. `now` is an ISO string.

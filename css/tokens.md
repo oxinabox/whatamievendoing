@@ -66,7 +66,10 @@ The board's own styles paint only with these tokens and hold no colour, shadow, 
 | `--link-blocked-by` | colour | a blocked-by link line whose blocker is unfinished |
 | `--link-blocker-done` | colour | a blocked-by link line whose blocker is finished |
 | `--link-stack` | colour | a stack link line |
-| `--outline` | colour | the edge of a group or subgroup blob (subgroups dashed). Non-text: at least 3:1 against the page and every group background |
+| `--outline` | colour | the edge of a group or subgroup blob (subgroups dashed), and the navy outline of a card's age bolt. Non-text: at least 3:1 against the page and every group background |
+| `--age-purple` | colour | the age bolt's colour when its waiting age is fresh: purple. It turns to `--age-white` as the age grows |
+| `--age-white` | colour | the age bolt's colour when its waiting age is old: white |
+| `--age-glow` | colour | the violet glow behind an age bolt. It grows with the waiting age and lies under the card's words |
 | `--group-my-in-progress-bg` | colour | background of the `my-in-progress` group frame |
 | `--group-my-in-review-bg` | colour | background of the `my-in-review` group frame |
 | `--group-could-review-bg` | colour | background of the `could-review` group frame |

@@ -63,11 +63,16 @@
 .board-status.busy .status-refresh { opacity: 0.6; cursor: progress; }
 /* The view switch looks like the buttons beside it, one row of the same height. The view on screen is bold and
    underlined, so it does not depend on colour. */
-.board-chrome .view-switch { flex: none; display: flex; gap: 4px; }
-.board-chrome .view-link {
+/* Each takes a whole row, so where the view buttons and the switch sit does not depend on how wide the status box is,
+   and the Me and Team buttons stay put when the view changes. */
+.board-chrome .view-switch { flex: none; flex-basis: 100%; display: flex; gap: 4px; }
+.board-chrome .age-switch { flex: none; } /* its row is the one after the view buttons, which fill theirs */
+.board-chrome .view-link,
+.board-chrome .age-switch {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   height: 34px;
   padding: 0 10px;
   font: inherit;
@@ -77,6 +82,13 @@
   border-radius: var(--radius);
   box-shadow: var(--panel-shadow);
   text-decoration: none;
+}
+.board-chrome .age-switch { cursor: pointer; }
+.board-chrome .age-switch input { margin: 0; accent-color: var(--age-purple); }
+.board-chrome .age-switch:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--focus-halo);
 }
 .board-chrome .view-link[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .board-chrome .view-link:focus-visible {

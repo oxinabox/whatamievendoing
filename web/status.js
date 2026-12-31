@@ -111,7 +111,7 @@ const checked = (board, view) => {
 // The page's status: the pill, the sky line and the calls to the board's server. `onBoard` gets every new board.
 // `onResize` is called when the pill's size changes, so the canvas can move its hints clear of the new size.
 // `pollMs` is how often the board is asked for again; 0 turns the poll off. `view` is the view on screen: "me" or "team".
-export function createStatus({ doc = document, fetch: get = globalThis.fetch, onBoard, onResize = () => {}, pollMs = POLL_MS, view = 'me' }) {
+export function createStatus({ doc = document, fetch: get = globalThis.fetch, onBoard, onResize = () => {}, pollMs = POLL_MS, view = 'me', lightning = null }) {
   // decidedSeq is the number of the latest request that set `down`. Requests are numbered as they are sent.
   const state = { board: null, view, decidedSeq: 0, down: false, busy: false, refreshError: null };
   let sent = 0;
@@ -168,7 +168,7 @@ export function createStatus({ doc = document, fetch: get = globalThis.fetch, on
   // the switch must not open them. The chrome holds both, and is what the canvas keeps its hints clear of.
   box.append(pill, refreshBtn, details, live);
   const chrome = make('div', 'board-chrome');
-  chrome.append(box, switcher);
+  chrome.append(box, switcher, ...(lightning ? [lightning] : []));
   refreshBtn.addEventListener('click', refresh);
 
   // The look, the `open` class and aria-expanded all come from `showing()`, so they cannot disagree.

@@ -15,6 +15,8 @@ const NESTED = {
   labels: { first: 10, fields: 'name color parent { name }' },
   inverseRelations: { first: 20, fields: 'type issue { id identifier title url state { name type } }' },
   attachments: { first: 10, fields: 'sourceType title url' },
+  // Every change to the ticket: its cycle and its status, with the time of each.
+  history: { first: 50, fields: 'createdAt fromCycleId toCycleId toStateId' }, // only what the ages read (src/model/ages.js)
 };
 // `after` is given only on the follow-up call for one issue's list.
 const connection = (name, after = '') => `${name}(first: ${NESTED[name].first}${after}) { pageInfo { hasNextPage endCursor } nodes { ${NESTED[name].fields} } }`;
@@ -30,9 +32,9 @@ const ISSUES_QUERY = `query Issues($after: String) {
   issues(first: 50, after: $after, filter: { cycle: { isActive: { eq: true } } }) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id identifier title url description priority priorityLabel estimate dueDate updatedAt
+      id identifier title url description priority priorityLabel estimate dueDate updatedAt createdAt
       state { name type } assignee { id name displayName avatarUrl } project { name }
-      ${connection('labels')} ${connection('inverseRelations')} ${connection('attachments')}
+      ${connection('labels')} ${connection('inverseRelations')} ${connection('attachments')} ${connection('history')}
     }
   }
 }`;

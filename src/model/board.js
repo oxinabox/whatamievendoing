@@ -1,4 +1,5 @@
-import { prTurn } from './turn.js';
+import { prStatus } from './turn.js';
+import { ticketAges } from './ages.js';
 import { findStacks } from './stacks.js';
 import { chooseGroup, chooseTeamGroup, isFinished } from './grouping.js';
 import { NOTHING_HIDDEN, nameKey } from '../hidden-labels.js';
@@ -37,7 +38,8 @@ const link = (kind, source, target, extra) => ({ id: `${kind}:${source}->${targe
 // Each part is encoded so # and ? stay in the name, and the slashes stay.
 const encodeRef = (name) => name.split('/').map(encodeURIComponent).join('/');
 
-const withTurn = (pr) => ({ ...pr, ...prTurn(pr) });
+// Once per PR per build: its turn and ages come from one replay, and both views read them from here.
+const withTurn = (pr) => ({ ...pr, ...prStatus(pr) });
 
 const isMine = (issue, viewerId) => !!issue.assignee && issue.assignee.id === viewerId;
 
@@ -69,6 +71,7 @@ function ticketNode(issue, place, isMineTicket) {
     estimate: issue.estimate,
     labels: issue.labels.nodes,
     description: issue.description,
+    ...ticketAges(issue),
   };
 }
 
@@ -90,6 +93,8 @@ function outOfCycleNode(issue, place) {
     priority: null,
     labels: [],
     description: null,
+    openSince: null,
+    waitingSince: null,
   };
 }
 
@@ -121,6 +126,8 @@ function prNode(pr, place, isMinePr) {
     approved: pr.approved,
     turn: pr.turn,
     reviews: pr.reviews,
+    openSince: pr.openSince,
+    waitingSince: pr.waitingSince,
   };
 }
 
@@ -141,6 +148,8 @@ function branchNode(branch, place) {
     checks: branch.checks ?? null,
     author: commit.author.login || commit.author.name || 'unknown',
     alreadyMerged: !!merged,
+    openSince: null, // a branch has no age: its bolts are for tickets and PRs
+    waitingSince: null,
   };
 }
 

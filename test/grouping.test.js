@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseGroup, chooseTeamGroup } from '../src/model/grouping.js';
-import { prTurn } from '../src/model/turn.js';
+import { prStatus } from '../src/model/turn.js';
 
 const viewer = { id: 'usr_me', login: 'me-user' };
 const me = { id: 'usr_me', name: 'Me' };
@@ -234,7 +234,7 @@ test('mixed: a draft and a waiting PR on the same ticket of mine are in progress
 });
 
 test('an approved PR that conflicts, of mine in the cycle, is my-in-progress: the turn alone decides it', () => {
-  const turned = prTurn({
+  const turned = prStatus({
     number: 1, isDraft: false, ci: 'SUCCESS', mergeable: 'CONFLICTING', author: { __typename: 'User', login: 'me-user' },
     timelineItems: { nodes: [{ __typename: 'ReviewRequestedEvent', createdAt: '2026-01-01T10:01:00Z' }, { __typename: 'PullRequestReview', submittedAt: '2026-01-01T10:05:00Z', state: 'APPROVED', author: { __typename: 'User', login: 'kim', avatarUrl: null } }] },
     pushes: [],
