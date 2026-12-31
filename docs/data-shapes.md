@@ -7,10 +7,10 @@ Everything here is invented. The repo is public, so the fixtures use `acme/rocke
 ```mermaid
 flowchart LR
   accTitle: Data flow from the sources to the page
-  accDescr: GitHub, Linear and git clones are read. GitHub and Linear become snapshots. buildBoard turns the two snapshots into the board JSON, with a me view and a team view. The page draws the board.
+  accDescr: GitHub, Linear and git clones are read. GitHub and Linear become snapshots. With neither a key nor a saved data/linear.json, the Linear snapshot is only a notice, with no tickets. buildBoard turns the two snapshots into the board JSON, with a me view and a team view. The page draws the board.
   gh[("GitHub API")] --> ghsnap["GitHub snapshot"]
   git[("git clones<br/>for conflict files")] --> ghsnap
-  ln[("Linear API with a key,<br/>or data/linear.json without one")] --> lnsnap["Linear snapshot"]
+  ln[("Linear API with a key,<br/>or a saved data/linear.json")] --> lnsnap["Linear snapshot"]
   ghsnap --> build["buildBoard"]
   lnsnap --> build
   build --> board["Board JSON<br/>views.me and views.team"]
@@ -99,24 +99,26 @@ A snapshot saved before `checks` existed has no such field. It still loads, and 
 
 ### Conflicts
 
-GitHub says whether a PR conflicts (`mergeable`), not which files. The files come from git: for each conflicting PR, `git merge-tree --write-tree` merges the base branch's current tip with the PR's head commit, and the paths git reports are the files. Each repo has one blobless bare clone under `data/conflicts/<owner>/<name>.git`, which holds only the commits it needs (each base and head commit, fetched by id); it is never checked out. The answers are kept in `data/conflicts/answers.json`. Git's answers are kept by repo and by the base and head commit ids, so a PR whose commits did not change gets no git work, and the kept answers survive a restart. A clone is made again when it is asked for and has had no successful fetch and merge for a day. A clone not used for 30 days is removed; the sweep touches only `data/conflicts/`, and never a clone a job is using. Git runs at most 4 processes at once, and never two jobs on one clone. A refresh waits at most 3 seconds for git; a PR still being worked out has `files` null and gets its files on a later refresh. Git version 2.41 or later is needed (`merge-tree --write-tree`, and `--attr-source` so the base commit's own attributes decide the merge); without it, or on a failed git call, `files` and `count` are null. A base branch whose tip cannot be read gives `files` and `count` null too. A PR with no conflict makes no git work and no extra request. A PR GitHub has not worked out (`UNKNOWN`) is asked once more after the other requests; the answer counts only if the PR is still open with the same head and base, and it has no conflicts if it is still unknown. The list keeps 1000 paths at most; `count` is the full number. Folder lines in the tooltip are shown up to 1000 files. Git's token is passed only in its environment, never in arguments or in the clone's config.
+GitHub says whether a PR conflicts (`mergeable`), not which files. The files come from git: for each conflicting PR, `git merge-tree --write-tree` merges the base branch's current tip with the PR's head commit, and the paths git reports are the files. Each repo has one blobless bare clone under `data/conflicts/<owner>/<name>.git`, which holds only the commits it needs (each base and head commit, fetched by id); it is never checked out. The answers are kept in `data/conflicts/answers.json`. Git's answers are kept by repo and by the base and head commit ids, so a PR whose commits did not change gets no git work, and the kept answers survive a restart. A clone is made again when it is asked for and has had no successful fetch and merge for a day. A clone not used for 30 days is removed; the sweep touches only `data/conflicts/`, and never a clone a job is using. Git runs at most 4 processes at once, and never two jobs on one clone. A refresh waits at most 3 seconds for git; a PR still being worked out has `files` null and gets its files on a later refresh. Git version 2.41 or later is needed (`merge-tree --write-tree`, and `--attr-source` so the base commit's own attributes decide the merge). Without it, or on a failed git call, a PR with no kept answer gets `files` and `count` null; a kept answer is still used. A base branch whose tip cannot be read gives `files` and `count` null too. A PR with no conflict makes no git work and no extra request. A PR GitHub has not worked out (`UNKNOWN`) is asked once more after the other requests; the answer counts only if the PR is still open with the same head and base, and it has no conflicts if it is still unknown. The list keeps 1000 paths at most; `count` is the full number. Folder lines in the tooltip are shown up to 1000 files. Git's token is passed only in its environment, never in arguments or in the clone's config.
 
 ```mermaid
 flowchart TD
   accTitle: How a conflicting PR gets its conflict files
-  accDescr: A PR gets its files only when GitHub says it conflicts, the base tip is read, git 2.41 or later runs, and either a kept answer exists or git answers in time. Otherwise the files are null, and a PR not answered in time is there on a later refresh.
+  accDescr: A PR gets its files only when GitHub says it conflicts, the base tip is read, and either a kept answer exists or git 2.41 or later runs and answers in time. Otherwise the files are null, and a PR not answered in time is there on a later refresh.
   c1{"GitHub says CONFLICTING?<br/>(UNKNOWN is asked once more)"}
   c1 -->|no| n_none(["conflicts: null"])
-  c1 -->|yes| c2{"Base branch tip read, and git 2.41 or later?"}
+  c1 -->|yes| c2{"Base branch tip read?"}
   c2 -->|no| n_null(["files and count null"])
   c2 -->|yes| c3{"Answer kept for these commits?"}
   c3 -->|yes| n_kept(["files from the kept answer"])
-  c3 -->|no| f["Fetch both commits<br/>(the clone is made again after a day without success)"]
-  f --> c4{"Fetched, and merged by git?"}
+  c3 -->|no| c4{"git 2.41 or later?"}
   c4 -->|no| n_null
-  c4 -->|yes| c5{"Done within 3 seconds?"}
-  c5 -->|yes| n_files(["files: up to 1000 kept;<br/>count is the full number"])
-  c5 -->|no| n_late(["files null now;<br/>there on a later refresh"])
+  c4 -->|yes| f["Fetch both commits<br/>(the clone is made again after a day without success)"]
+  f --> c5{"Fetched, and merged by git?"}
+  c5 -->|no| n_null
+  c5 -->|yes| c6{"Done within 3 seconds?"}
+  c6 -->|yes| n_files(["files: up to 1000 kept;<br/>count is the full number"])
+  c6 -->|no| n_late(["files null now;<br/>there on a later refresh"])
 ```
 
 A snapshot saved before `conflicts` existed has no such field. It still loads, and its nodes get `conflicts` null.
@@ -301,10 +303,10 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
   accTitle: From the final state to the turn shown
-  accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state, reviewer or author, or draft when the timeline ends in a draft.
+  accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state: reviewer, author, or rarely draft.
   start{"Is the PR a draft?<br/>(isDraft is true)"} -->|yes| t_draft(["draft"])
   start -->|no| appr{"Final state is approved?"}
-  appr -->|no| t_state(["the final state<br/>(reviewer or author)"])
+  appr -->|no| t_state(["the final state:<br/>reviewer, author, or rarely draft"])
   appr -->|yes| conf{"mergeable is CONFLICTING?"}
   conf -->|yes| t_conf(["author"])
   conf -->|no| ci{"CI verdict"}
