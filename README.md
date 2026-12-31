@@ -1,62 +1,76 @@
 # whatamievendoing
 
-A local web page, started from the command line, that shows one person's GitHub PRs and Linear tickets as a floating board of linked cards.
-It only reads from GitHub and Linear, and the page is served only to this machine.
+A board of your own GitHub PRs and Linear tickets, shown as linked cards in a page on your computer.
+
+It runs on your machine with your own logins. It reads only from GitHub and Linear, and the page is served only to this computer. There is no server to set up and no shared data: each person runs their own copy, and sees only what their own accounts can see.
 
 ![The board, with made-up data](docs/board.png)
 
 ## Before you start
 
-Requires Node 22 or newer.
+- **Node 22 or newer.** Check with `node --version`.
+- **git**, installed and on your PATH.
+- **Linux or macOS.** On Windows, use WSL (Windows Subsystem for Linux) and run everything inside it. On Windows itself the board cannot open the browser, so it prints the address for you to open.
+- **A GitHub login** that can read the cellbauhaus organisation's pull requests. Either run `gh auth login` once, or put a token in the `GITHUB_TOKEN` variable. If the organisation uses single sign-on, authorise the login for it in GitHub.
+- **Linear** is optional. You need a read-only personal API key from Linear's account settings. Without one, the board shows GitHub only.
 
-Connect GitHub first. The server will not start without it.
-
-- Set `WHATAMIEVENDOING_ORG` to the GitHub organisation to watch, either in the environment or in `.env` at the top of the repo.
-- Either run `gh auth login` once (the page uses `gh auth token`), or set `GITHUB_TOKEN` to a token that can read the organisation's pull requests.
-
-Linear is optional. Without a key, the page shows the Linear data saved on this machine instead of asking Linear. To connect it, see below.
-
-## Start it
+## Install and start
 
 ```sh
-npm ci
-npm start
+npm install -g github:oxinabox/whatamievendoing
+whatamievendoing
 ```
 
-The board opens at `http://127.0.0.1:8787`. Pass `-- --port 9000` to use another port, or `-- --no-open` to leave the browser alone. The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now.
+The first start checks your GitHub login, asks for one thing, saves the answer, and opens the board at `http://127.0.0.1:8787`:
 
-## Connect Linear
+- **Linear key** (optional). Paste the read-only key. It is checked once, and is not shown as you type. Press Enter to skip. The board then shows GitHub only.
 
-Make a read-only personal API key in Linear's account settings, and add it to `.env` at the top of the repo, next to `WHATAMIEVENDOING_ORG`:
+The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
 
-```sh
-WHATAMIEVENDOING_ORG=your-org
-LINEAR_API_KEY=your-read-only-key
-```
+Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks again.
 
-`.env` is in `.gitignore`. Never commit the key, and never paste it into an issue.
+The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
-## Hide labels
+The page is served only to this computer, but there is no password. Anyone else logged in to the same computer can open it while the board runs, and see your tickets and PRs. On a computer you share, stop the board when you step away.
 
-`config.json` in the repo root names the Linear labels and label groups that the board leaves off every ticket. The committed file hides the Triage group, so its labels never show:
+### Options
 
-```json
-{
-  "hiddenLabels": [],
-  "hiddenLabelGroups": ["Triage"]
-}
-```
+- `--port <number>` uses another port than 8787.
+- `--no-open` leaves the browser alone.
+- `-h` or `--help` shows the options. `-v` or `--version` shows the version.
 
-`hiddenLabels` are single label names. `hiddenLabelGroups` are Linear label group names, and every label in such a group is hidden. Names match whole, ignoring capitals and spaces at the ends. Pull request labels are not affected. With no file, nothing is hidden. The file is read at start, so restart the board after you change it. A broken file stops the start, with a message that names the file.
+## Where things are saved
+
+Nothing personal is kept in the installed package, which is replaced at each update.
+
+- **Settings** go in `$WHATAMIEVENDOING_HOME`, or `$XDG_CONFIG_HOME/whatamievendoing`, or `~/.config/whatamievendoing`. The folder holds:
+  - `config.json`: the label lists below. Optional.
+  - `.env`: your Linear key. Only your login can read it: the file is mode 600 and its folder is mode 700.
+- **Data** (the git clones the conflict checks use, and saved answers) goes in `$WHATAMIEVENDOING_HOME/data`, or `$XDG_DATA_HOME/whatamievendoing`, or `~/.local/share/whatamievendoing`.
+
+The environment wins over every file.
+
+## Config
+
+`config.json` in your settings folder can hold these keys. You can edit them, then restart the board.
+
+- `hiddenLabels`: Linear labels to leave off every ticket. Names match whole, ignoring capitals and the spaces at the ends.
+- `hiddenLabelGroups`: Linear label groups to leave off. Every label in such a group is hidden. If you leave this list out, the Triage group is hidden.
+
+An unknown key, or a value of the wrong type, stops the start with a message that names the file and the key. Pull request labels are not affected.
 
 ## Two views
 
 The board has two views, built from the same tickets and PRs.
 
 - **Me** (`http://127.0.0.1:8787/`) groups the board around you: your own tickets and PRs first, then what you could review or pick up.
-- **Team** (`http://127.0.0.1:8787/?view=team`) is the same board for anyone, so it does not depend on who is looking. It shows every ticket in the current cycle and every open PR, in five groups: In Progress/TODO, In Review, Sprint backlog, Other CBH PRs and Done. Your own tickets look like anyone's.
+- **Team** (`http://127.0.0.1:8787/?view=team`) is the same board for anyone, so it does not depend on who is looking. It shows every ticket in the active cycles and every open PR, in five groups: In Progress/TODO, In Review, Sprint backlog, Other CBH PRs and Done. Your own tickets look like anyone's.
 
 Switch with the Me and Team links beside the status pill at the top left. The current view is in bold and underlined. Each view keeps its own card positions, zoom and pan, so switching back finds the board where you left it.
+
+## Ages on the cards
+
+A PR card has a bolt for how long it has been open and how long it has waited for its next turn. A ticket card has one for how long it has been in a cycle and how long it has had its status. The bolt grows with the days and is full at about 12 weeks for the first age and 6 weeks for the second. Hover a card, or use a screen reader, to read both ages in words. The bolts are off until you tick **Age Lightning** beside the Me and Team links. Your choice is remembered in this browser and is the same for both views. The words and tooltips are there either way. A card with no ages has no bolt. A draft PR, a branch, and a ticket that is only a blocker outside the cycle have none. The rules are in [Ages](docs/data-shapes.md#ages).
 
 ## Move around
 
@@ -65,7 +79,7 @@ Switch with the Me and Team links beside the status pill at the top left. The cu
 - The mouse wheel pans. Ctrl and the wheel zoom.
 - Arrow keys pan. `+` and `=` zoom in, `-` zooms out, `0` shows everything, and `b` goes back to the last view.
 - The `−`, `+`, `All` and `Back` buttons at the top right do the same. Click the minimap to move there.
-- The labels at the screen edges name a group or card that is off screen. Click one to go there.
+- The labels at the screen edges name a group that is off screen. Cards alone get no label. Click one to go there.
 - Click a link line, or a card's link button (Tab reaches it after the card), to frame both ends of the link at a zoom where the titles are readable. If both ends don't fit at that zoom, the page centres on one end instead, at that zoom. A line click goes to the end that is not fully on screen (to the source, if both are on screen). A card's link button goes to the other card. `b` or the Back button returns to where you were.
 - Panning with a trackpad does not work yet (issue #9).
 
@@ -73,14 +87,42 @@ Switch with the Me and Team links beside the status pill at the top left. The cu
 
 The pill at the top left says how old the board is. Hover it to see GitHub's and Linear's own ages. Click it (or press Enter or Space on it) to keep them open. Escape, or a second click, closes them, and hovering does not open them again until the pointer has left the pill and come back. When a source fails, the pill turns orange and says which one, and the details show the source's own message. If the server has stopped, the pill says so: start it again in your terminal, and the page catches up by itself. On a window 480 px wide or narrower, the pill moves to the bottom left.
 
-## Test
+If Linear is not set up, the pill says so, and the board shows GitHub only.
+
+## Update
+
+Run the same install command again:
+
+```sh
+npm install -g github:oxinabox/whatamievendoing
+```
+
+Your settings and data are kept.
+
+## Remove
+
+```sh
+npm uninstall -g whatamievendoing
+```
+
+Then delete your settings and data folders, which hold your Linear key and the clones. By default they are `~/.config/whatamievendoing` and `~/.local/share/whatamievendoing`. If you set `WHATAMIEVENDOING_HOME` or the XDG variables, delete those folders instead.
+
+## Working on it
+
+This section is for changing the code. Check out the repository, and use Node 22 or newer:
+
+```sh
+npm ci
+npm start
+```
+
+`npm start` runs the same program as the installed command. Options go after `--`, as in `npm start -- --port 9000`.
+
+In a checkout, a `.env` file in the repository root works as before, and so do `config.json` and `data/` there. They are used when your settings and data folders have none of their own. A `.env` holds `LINEAR_API_KEY=your-read-only-key`. `.env` is in `.gitignore`. Never commit the key, and never paste it into an issue.
+
+Test and lint:
 
 ```sh
 npm test
-```
-
-## Lint
-
-```sh
 npm run lint
 ```

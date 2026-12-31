@@ -18,6 +18,13 @@ const whenPresent = (rule) => ({ whenPresent: rule });
 
 const status = { name: str, type: statusType };
 const ticketRef = { id: str, identifier: str, title: str, url: str, state: status };
+// One change to a ticket: a cycle or a status it moved to or from, and null where it did not change. Only what the ages read.
+const change = {
+  createdAt: str,
+  fromCycleId: nullable(str),
+  toCycleId: nullable(str),
+  toStateId: nullable(str),
+};
 const issue = {
   id: str,
   identifier: str,
@@ -29,6 +36,9 @@ const issue = {
   estimate: nullable(num),
   dueDate: nullable(str),
   updatedAt: str,
+  // Both kept only when the answer has them: a snapshot saved before the ages existed has neither.
+  createdAt: whenPresent(str),
+  history: whenPresent({ nodes: list(change) }),
   state: status,
   assignee: nullable({ id: str, name: str, displayName: str, avatarUrl: nullable(str) }),
   labels: { nodes: list({ name: str, color: str, parent: whenPresent(nullable({ name: str })) }) },

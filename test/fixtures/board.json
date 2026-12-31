@@ -251,7 +251,7 @@
       "title": "Retry failed uploads",
       "url": "https://github.com/acme/rocket/pull/101",
       "group": "my-in-progress",
-      "subgroup": "PR ready to merge",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": "https://avatars.example.com/u/me-user",
       "number": 101,
@@ -270,7 +270,14 @@
       "deletions": 12,
       "updatedAt": "2026-12-21T16:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 9, "skipped": 2, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 9,
+        "skipped": 2,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": true,
@@ -282,7 +289,9 @@
           "verdict": "approved",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-15T09:00:00Z",
+      "waitingSince": "2026-12-18T11:00:00Z"
     },
     {
       "id": "pr:acme/rocket#102",
@@ -290,7 +299,7 @@
       "title": "Show import progress",
       "url": "https://github.com/acme/rocket/pull/102",
       "group": "my-in-progress",
-      "subgroup": "PR back on me",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": "https://avatars.example.com/u/me-user",
       "number": 102,
@@ -309,7 +318,16 @@
       "deletions": 30,
       "updatedAt": "2026-12-20T10:00:00Z",
       "ci": "PENDING",
-      "checks": { "passed": 4, "skipped": 0, "failed": [], "failedCount": 0, "running": ["build"], "runningCount": 1 },
+      "checks": {
+        "passed": 4,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [
+          "build"
+        ],
+        "runningCount": 1
+      },
       "conflicts": null,
       "autoMerge": true,
       "approved": true,
@@ -321,7 +339,9 @@
           "verdict": "approved",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-10T09:00:00Z",
+      "waitingSince": "2026-12-19T14:00:00Z"
     },
     {
       "id": "pr:acme/rocket#103",
@@ -329,7 +349,7 @@
       "title": "Import progress tests",
       "url": "https://github.com/acme/rocket/pull/103",
       "group": "my-in-progress",
-      "subgroup": "PR back on me",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": "https://avatars.example.com/u/me-user",
       "number": 103,
@@ -343,7 +363,17 @@
       "deletions": 2,
       "updatedAt": "2026-12-20T09:30:00Z",
       "ci": "FAILURE",
-      "checks": { "passed": 6, "skipped": 0, "failed": ["lint", "test (macos)"], "failedCount": 2, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 6,
+        "skipped": 0,
+        "failed": [
+          "lint",
+          "test (macos)"
+        ],
+        "failedCount": 2,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": true,
@@ -355,7 +385,9 @@
           "verdict": "approved",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-18T09:00:00Z",
+      "waitingSince": "2026-12-20T09:00:00Z"
     },
     {
       "id": "ticket:ROCK-101",
@@ -363,23 +395,25 @@
       "title": "Retry failed uploads",
       "url": "https://linear.app/acme/issue/ROCK-101",
       "group": "my-in-progress",
-      "subgroup": "PR ready to merge",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": 3,
       "identifier": "ROCK-101",
       "status": "In Progress",
       "statusType": "started",
       "assignee": "Me",
       "mine": true,
       "priority": "High",
+      "estimate": 3,
       "labels": [
         {
           "name": "backend",
           "color": "#4ea7fc"
         }
       ],
-      "description": "Failed uploads are retried with backoff."
+      "description": "Failed uploads are retried with backoff.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-102",
@@ -387,23 +421,25 @@
       "title": "Show import progress",
       "url": "https://linear.app/acme/issue/ROCK-102",
       "group": "my-in-progress",
-      "subgroup": "PR back on me",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": 8,
       "identifier": "ROCK-102",
       "status": "In Review",
       "statusType": "started",
       "assignee": "Me",
       "mine": true,
       "priority": "Medium",
+      "estimate": 8,
       "labels": [
         {
           "name": "ui",
           "color": "#bb87ff"
         }
       ],
-      "description": "Show progress while a big import runs."
+      "description": "Show progress while a big import runs.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-103",
@@ -411,18 +447,20 @@
       "title": "Write config docs",
       "url": "https://linear.app/acme/issue/ROCK-103",
       "group": "my-in-progress",
-      "subgroup": "Not started",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": 1,
       "identifier": "ROCK-103",
       "status": "Todo",
       "statusType": "unstarted",
       "assignee": "Me",
       "mine": true,
       "priority": "Low",
+      "estimate": 1,
       "labels": [],
-      "description": "Document every key in the config file."
+      "description": "Document every key in the config file.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-140",
@@ -430,18 +468,20 @@
       "title": "Port the importer",
       "url": "https://linear.app/acme/issue/ROCK-140",
       "group": "my-in-progress",
-      "subgroup": "In progress",
+      "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": 3,
       "identifier": "ROCK-140",
       "status": "In Progress",
       "statusType": "started",
       "assignee": "Me",
       "mine": true,
       "priority": "Medium",
+      "estimate": 3,
       "labels": [],
-      "description": "Port the importer to the new API."
+      "description": "Port the importer to the new API.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "pr:acme/rocket#106",
@@ -468,12 +508,21 @@
       "deletions": 10,
       "updatedAt": "2026-12-19T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 8, "skipped": 1, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 8,
+        "skipped": 1,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-17T09:00:00Z",
+      "waitingSince": "2026-12-17T09:00:00Z"
     },
     {
       "id": "ticket:ROCK-104",
@@ -484,20 +533,22 @@
       "subgroup": "Needs first review",
       "extra": false,
       "avatarUrl": null,
-      "estimate": 2,
       "identifier": "ROCK-104",
       "status": "In Progress",
       "statusType": "started",
       "assignee": "Me",
       "mine": true,
       "priority": "Medium",
+      "estimate": 2,
       "labels": [
         {
           "name": "backend",
           "color": "#4ea7fc"
         }
       ],
-      "description": "Read the config file from the home folder."
+      "description": "Read the config file from the home folder.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-105",
@@ -508,20 +559,22 @@
       "subgroup": "Needs first review",
       "extra": false,
       "avatarUrl": null,
-      "estimate": 3,
       "identifier": "ROCK-105",
       "status": "In Review",
       "statusType": "started",
       "assignee": "Kim",
       "mine": false,
       "priority": "Medium",
+      "estimate": 3,
       "labels": [
         {
           "name": "ui",
           "color": "#bb87ff"
         }
       ],
-      "description": "New layout for the board cards."
+      "description": "New layout for the board cards.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "pr:acme/rocket#301",
@@ -548,7 +601,14 @@
       "deletions": 20,
       "updatedAt": "2026-12-19T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 5, "skipped": 1, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 5,
+        "skipped": 1,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
@@ -560,7 +620,9 @@
           "verdict": "commented",
           "isBot": true
         }
-      ]
+      ],
+      "openSince": "2026-12-12T09:00:00Z",
+      "waitingSince": "2026-12-12T09:00:00Z"
     },
     {
       "id": "ticket:ROCK-120",
@@ -571,20 +633,22 @@
       "subgroup": "Someone else",
       "extra": false,
       "avatarUrl": "https://avatars.example.com/u/alex",
-      "estimate": 13,
       "identifier": "ROCK-120",
       "status": "In Review",
       "statusType": "started",
       "assignee": "Alex",
       "mine": false,
       "priority": "High",
+      "estimate": 13,
       "labels": [
         {
           "name": "backend",
           "color": "#4ea7fc"
         }
       ],
-      "description": "Batch API calls into groups of 50."
+      "description": "Batch API calls into groups of 50.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-110",
@@ -595,15 +659,17 @@
       "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": null,
       "identifier": "ROCK-110",
       "status": "Todo",
       "statusType": "unstarted",
       "assignee": null,
       "mine": false,
       "priority": "Low",
+      "estimate": null,
       "labels": [],
-      "description": "Remove the debug logging."
+      "description": "Remove the debug logging.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "pr:acme/engine#104",
@@ -637,7 +703,9 @@
           "verdict": "approved",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-16T09:00:00Z",
+      "waitingSince": "2026-12-17T12:00:00Z"
     },
     {
       "id": "pr:acme/engine#122",
@@ -659,12 +727,21 @@
       "deletions": 4,
       "updatedAt": "2026-12-18T11:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 6, "skipped": 2, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 6,
+        "skipped": 2,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-18T09:00:00Z",
+      "waitingSince": "2026-12-18T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#105",
@@ -686,12 +763,21 @@
       "deletions": 40,
       "updatedAt": "2026-12-21T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 7, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 7,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "draft",
-      "reviews": []
+      "reviews": [],
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "pr:acme/rocket#107",
@@ -713,7 +799,16 @@
       "deletions": 6,
       "updatedAt": "2026-12-14T15:00:00Z",
       "ci": "PENDING",
-      "checks": { "passed": 5, "skipped": 0, "failed": [], "failedCount": 0, "running": ["build"], "runningCount": 1 },
+      "checks": {
+        "passed": 5,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [
+          "build"
+        ],
+        "runningCount": 1
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
@@ -725,7 +820,9 @@
           "verdict": "changes",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-11T09:00:00Z",
+      "waitingSince": "2026-12-14T15:00:00Z"
     },
     {
       "id": "pr:acme/rocket#108",
@@ -747,7 +844,14 @@
       "deletions": 25,
       "updatedAt": "2026-12-15T10:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 4, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 4,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
@@ -771,7 +875,9 @@
           "verdict": "commented",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-12T09:00:00Z",
+      "waitingSince": "2026-12-13T10:00:00Z"
     },
     {
       "id": "pr:acme/rocket#109",
@@ -793,7 +899,16 @@
       "deletions": 5,
       "updatedAt": "2026-12-19T14:00:00Z",
       "ci": "PENDING",
-      "checks": { "passed": 3, "skipped": 0, "failed": [], "failedCount": 0, "running": ["build"], "runningCount": 1 },
+      "checks": {
+        "passed": 3,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [
+          "build"
+        ],
+        "runningCount": 1
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": true,
@@ -805,7 +920,9 @@
           "verdict": "approved",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-16T09:00:00Z",
+      "waitingSince": "2026-12-19T14:00:00Z"
     },
     {
       "id": "pr:acme/rocket#110",
@@ -832,7 +949,14 @@
       "deletions": 3,
       "updatedAt": "2026-12-16T12:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 6, "skipped": 2, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 6,
+        "skipped": 2,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
@@ -844,7 +968,9 @@
           "verdict": "changes",
           "isBot": false
         }
-      ]
+      ],
+      "openSince": "2026-12-13T09:00:00Z",
+      "waitingSince": "2026-12-16T12:00:00Z"
     },
     {
       "id": "pr:acme/rocket#120",
@@ -866,12 +992,21 @@
       "deletions": 20,
       "updatedAt": "2026-12-20T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 4, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 4,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-14T09:00:00Z",
+      "waitingSince": "2026-12-14T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#122",
@@ -898,7 +1033,9 @@
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-18T09:00:00Z",
+      "waitingSince": "2026-12-18T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#124",
@@ -920,12 +1057,21 @@
       "deletions": 2,
       "updatedAt": "2026-12-21T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 8, "skipped": 1, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 8,
+        "skipped": 1,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-19T09:00:00Z",
+      "waitingSince": "2026-12-19T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#140",
@@ -947,12 +1093,21 @@
       "deletions": 0,
       "updatedAt": "2026-12-19T12:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 6, "skipped": 2, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 6,
+        "skipped": 2,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-16T09:00:00Z",
+      "waitingSince": "2026-12-16T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#141",
@@ -974,12 +1129,21 @@
       "deletions": 3,
       "updatedAt": "2026-12-19T12:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 7, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 7,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-16T10:00:00Z",
+      "waitingSince": "2026-12-16T10:00:00Z"
     },
     {
       "id": "pr:acme/rocket#150",
@@ -1001,12 +1165,21 @@
       "deletions": 10,
       "updatedAt": "2026-12-21T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 4, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 4,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-20T09:00:00Z",
+      "waitingSince": "2026-12-20T09:00:00Z"
     },
     {
       "id": "pr:acme/rocket#151",
@@ -1028,12 +1201,21 @@
       "deletions": 12,
       "updatedAt": "2026-12-21T10:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 5, "skipped": 1, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 5,
+        "skipped": 1,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "conflicts": null,
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-20T10:00:00Z",
+      "waitingSince": "2026-12-20T10:00:00Z"
     },
     {
       "id": "ticket:ROCK-133",
@@ -1044,15 +1226,17 @@
       "subgroup": null,
       "extra": false,
       "avatarUrl": null,
-      "estimate": 0,
       "identifier": "ROCK-133",
       "status": "Done",
       "statusType": "completed",
       "assignee": "Me",
       "mine": true,
       "priority": "Medium",
+      "estimate": 0,
       "labels": [],
-      "description": "Delete the old feature flag."
+      "description": "Delete the old feature flag.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "branch:acme/engine:feat/old-api",
@@ -1067,7 +1251,9 @@
       "ci": null,
       "checks": null,
       "author": "me-user",
-      "alreadyMerged": false
+      "alreadyMerged": false,
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "branch:acme/rocket:feat/done-thing",
@@ -1080,9 +1266,18 @@
       "avatarUrl": "https://avatars.example.com/u/me-user",
       "repo": "acme/rocket",
       "ci": "SUCCESS",
-      "checks": { "passed": 7, "skipped": 0, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
+      "checks": {
+        "passed": 7,
+        "skipped": 0,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
       "author": "me-user",
-      "alreadyMerged": true
+      "alreadyMerged": true,
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "branch:acme/rocket:feat/old-api",
@@ -1097,7 +1292,9 @@
       "ci": null,
       "checks": null,
       "author": "alex",
-      "alreadyMerged": false
+      "alreadyMerged": false,
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "pr:acme/rocket#121",
@@ -1119,12 +1316,28 @@
       "deletions": 30,
       "updatedAt": "2026-12-19T09:00:00Z",
       "ci": "SUCCESS",
-      "checks": { "passed": 5, "skipped": 1, "failed": [], "failedCount": 0, "running": [], "runningCount": 0 },
-      "conflicts": { "base": "main", "files": ["docs/setup.md", "src/api/client.js"], "count": 2 },
+      "checks": {
+        "passed": 5,
+        "skipped": 1,
+        "failed": [],
+        "failedCount": 0,
+        "running": [],
+        "runningCount": 0
+      },
+      "conflicts": {
+        "base": "main",
+        "files": [
+          "docs/setup.md",
+          "src/api/client.js"
+        ],
+        "count": 2
+      },
       "autoMerge": false,
       "approved": false,
       "turn": "reviewer",
-      "reviews": []
+      "reviews": [],
+      "openSince": "2026-12-14T08:00:00Z",
+      "waitingSince": "2026-12-14T08:00:00Z"
     },
     {
       "id": "ticket:ROCK-130",
@@ -1135,20 +1348,22 @@
       "subgroup": null,
       "extra": true,
       "avatarUrl": "https://avatars.example.com/u/alex",
-      "estimate": 5,
       "identifier": "ROCK-130",
       "status": "In Progress",
       "statusType": "started",
       "assignee": "Alex",
       "mine": false,
       "priority": "High",
+      "estimate": 5,
       "labels": [
         {
           "name": "db",
           "color": "#f9d0c4"
         }
       ],
-      "description": "Move the tables to the new schema."
+      "description": "Move the tables to the new schema.",
+      "openSince": null,
+      "waitingSince": null
     },
     {
       "id": "ticket:ROCK-150",
@@ -1165,7 +1380,9 @@
       "mine": false,
       "priority": null,
       "labels": [],
-      "description": null
+      "description": null,
+      "openSince": null,
+      "waitingSince": null
     }
   ],
   "links": [

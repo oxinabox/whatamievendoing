@@ -118,8 +118,8 @@ A branch is a candidate when it is the `baseRefName` of an open PR, has no open 
 | `fetchedAt` | string | no | |
 | `source` | string | no | Where the snapshot came from. |
 | `data.viewer` | `{ id, name }` | no | `name` is `Me`. |
-| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The current cycle. |
-| `data.issues.nodes` | array of Issue | no | The tickets of the current cycle. |
+| `data.cycle` | `{ id, name, number, startsAt, endsAt }` | no | The first of the active cycles the key can see, which names the snapshot. |
+| `data.issues.nodes` | array of Issue | no | The tickets of every active cycle the key can see. |
 | `notice` | string, optional | no | Left out when there is nothing to say, and never null. Set when Linear answered with nothing to show, now "no active cycle". The snapshot then has no `data`, and `fetchedAt` is when Linear answered. A saved file may hold a notice snapshot too, and is checked as one. |
 
 Issue:
@@ -141,6 +141,8 @@ Issue:
 | `relations` | `{ nodes: [{ type, relatedIssue }] }` | yes | Optional. The board never reads it. |
 | `inverseRelations` | `{ nodes: [{ type, issue }] }` | no | `type` is `blocks` or `related`. A `blocks` entry means `issue` blocks this ticket. |
 | `attachments` | `{ nodes: [{ sourceType, title, url }] }` | no | GitHub PRs linked to the ticket have `sourceType` `github`. |
+| `createdAt` | string | yes | Optional. When the ticket was created. A snapshot saved before ages existed has none, and the ticket shows no bolt. |
+| `history` | `{ nodes: [{ createdAt, fromCycleId, toCycleId, toStateId }] }` | yes | Optional. The ticket's changes, read in full with paging (`readAll`), as Linear lists them. Each cycle or state id is a string or null. Only these four fields are asked for, as the ages read nothing else. A snapshot saved before ages existed has none. |
 
 `relatedIssue` and `issue` are linked tickets. They hold `id`, `identifier`, `title`, `url` and `state`. Only tickets in the cycle carry the full Issue shape.
 
@@ -199,6 +201,7 @@ Nodes have no bundle field. The `bundles` list says which nodes belong together.
 | `approved` | bool | no | See [Turn](#turn). |
 | `turn` | string | no | `ready`, `ci-pending`, `ci-failing`, `reviewer`, `author` or `draft`. |
 | `reviews` | array | no | See [Reviews](#reviews). |
+| `openSince`, `waitingSince` | string or null | yes | See [Ages](#ages). Null for a draft and for a branch. |
 
 `ticket` nodes add:
 
@@ -213,6 +216,7 @@ Nodes have no bundle field. The `bundles` list says which nodes belong together.
 | `estimate` | number or null | yes | Linear's estimate, the points. 0 is an estimate. Null when Linear has none. A blocker outside the cycle has no `estimate` field at all, because its estimate is not known. |
 | `labels` | array of `{ name, color }` | no | Empty for a blocker outside the cycle. Labels hidden by `config.json` are left out, and no group is kept. |
 | `description` | string or null | yes | Null only for a blocker outside the cycle. |
+| `openSince`, `waitingSince` | string or null | yes | See [Ages](#ages). Both null for a blocker outside the cycle. |
 
 A ticket that is only a blocker outside the cycle is built from its inverse-relation object, which holds only `identifier`, `title`, `url` and `state`. It has no `assignee` field, its `avatarUrl` and `description` are null, `mine` is false, `priority` is null, `labels` is `[]` and it has no `estimate` field.
 
@@ -250,7 +254,7 @@ A `blocked-by` link exists when both tickets are shown and the blocked one is un
 
 ### Turn
 
-`prTurn(pr)` in `src/model/turn.js` applies these rules to one PR and returns `{ turn, approved, reviews }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
+`prStatus(pr)` in `src/model/turn.js` applies these rules to one PR, once, and returns `{ turn, approved, reviews, openSince, waitingSince }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
 
 1. If `isDraft`, the turn is `draft`.
 2. Otherwise, replay the timeline. Collect these events, in time order:
@@ -307,10 +311,7 @@ The tree:
 - **Mine?**
   - **In the current cycle?** No: `my-other-prs`, with the PR's repo as subgroup.
   - Yes, and **in progress or to do?** That is a PR whose turn is not `reviewer`, or a ticket with no open PR that is unfinished and not In Review. A ticket with an open PR goes by the PR, never by its status.
-    - **PR back on me?** A PR with turn `author` or `ci-failing`: `my-in-progress`, "PR back on me".
-    - **PR ready to merge?** A PR with turn `ready` or `ci-pending`: `my-in-progress`, "PR ready to merge".
-    - **Started?** A PR with turn `draft`, or a ticket with no open PR whose state type is `started` and that is not In Review: `my-in-progress`, "In progress".
-    - Otherwise: `my-in-progress`, "Not started".
+    - Then: `my-in-progress`, with no subgroup. A PR back on me (turn `author` or `ci-failing`), a PR ready to merge (turn `ready` or `ci-pending`), a started one (a PR with turn `draft`, or a ticket with no open PR whose state type is `started` and that is not In Review) and one not started all go here alike.
   - Otherwise, **does it have any open PRs?**
     - **Any PR not reviewed by a person?** `my-in-review`, "Needs first review".
     - Otherwise: `my-in-review`, "Needs re-review".
@@ -337,14 +338,11 @@ A context bundle is shown whole, and its nodes have `group` null, `subgroup` nul
 
 ### Team view
 
-The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in the current cycle and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. The chart is `.village/grouping-chart/team.py`. It shares the questions of the me view that mean the same thing, such as "PR back with author" (the me view's "PR back on me").
+The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in every active cycle the key can see and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. The chart is `.village/grouping-chart/team.py`. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
 
-- **No ticket in the current cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
+- **No ticket in any active cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
 - **Any ticket or PR in progress or still to do?** The same test as the me view.
-  - **A PR back with its author?** `team-in-progress`, "PR back with author".
-  - **A PR ready to merge?** `team-in-progress`, "PR ready to merge".
-  - **Started?** `team-in-progress`, "In progress".
-  - **Is anyone assigned to a ticket in it?** `team-in-progress`, "Not started".
+  - **A PR back with its author, a PR ready to merge, a started one, or a ticket someone is assigned to?** `team-in-progress`, with no subgroup.
   - Otherwise, nothing is started and nobody has it: `team-sprint-backlog`, with no subgroup.
 - Otherwise, **does it have any open PRs?**
   - **Any PR not reviewed by a person?** `team-in-review`, "Needs first review".
@@ -372,6 +370,14 @@ The stack links for `#150`/`#151` and `#140`/`#141` are both in the fixture. `#1
 
 The mismatch in stack 12 is deliberate. `#151` sits above `#150` in GitHub's stack, but its `baseRefName` is `main`, not `#150`'s head `flag-part-1`. So `#150`/`#151` is a stack known only from GitHub's entries. If `#151`'s base matched `#150`'s head, it would become a second "known from both" case and the GitHub-only case would be lost.
 
+### Ages
+
+Each card that has ages gets `openSince` and `waitingSince`: an ISO time, or null. Null means no bolt on that card, and it is not an error. Old snapshots and blockers outside a cycle give null.
+
+- A PR's `openSince` is when it last left draft, or its `createdAt` if it never was a draft. A draft has both null. `waitingSince` is when its turn last changed (reviewer, author or approved), or `openSince` if it never changed. CI does not restart it.
+- A ticket's `openSince` is the first time it was added to any cycle. Moving it from one cycle to another does not restart it. Moving it to no cycle does. `waitingSince` is its last status change, or its `createdAt`.
+- The bolt's share is `min(1, ln(1 + d / 0.8) / ln(1 + cap / 0.8))` for `d` days, with cap 84 for the first age and 42 for the second. A negative age counts as 0.
+
 ### Ordering
 
 Nodes are sorted by group order, then by `id` as a plain string comparison. Extra nodes (group null) come last, sorted by `id` the same way. Links are sorted by `id`.
@@ -389,7 +395,7 @@ Names and arguments only.
 
 - `src/sources/github.js`: `fetchGithub({ org, graphql, rest })`, returns the GitHub snapshot. Throws an `Error` with a readable message on failure.
 - `src/sources/linear.js`: `readLinear({ path })`, returns the Linear snapshot. Throws an `Error` with a readable message on failure.
-- `src/model/turn.js`: `prTurn(pr)`, returns `{ turn, approved, reviews }`.
+- `src/model/turn.js`: `prStatus(pr)`, returns `{ turn, approved, reviews, openSince, waitingSince }`.
 - `src/model/stacks.js`: `findStacks(prs, branches)`, returns the `stack` links between PR and branch ids. Matches within one repository only.
 - `src/model/grouping.js`: `chooseGroup(bundle)`, returns `{ group, subgroup }`, or null. `bundle` is `{ viewer: { id, login }, tickets, prs }`, where each ticket carries `prs` (its open PRs) and each PR carries `turn` and `reviews`. `isFinished(ticket)`, returns whether the ticket is finished. `chooseTeamGroup(bundle)`, the team view's grouping, with the same arguments and return.
 - `src/model/board.js`: `buildBoard({ github, linear, errors, now })`, returns `{ builtAt, sources, views: { me, team } }`. `github` and `linear` are a snapshot or null; for Linear, a snapshot with no `data` gives no nodes. `errors` is `{ github, linear }`, each a string or null. `now` is an ISO string.
@@ -435,8 +441,8 @@ The test in `test/fixtures.test.js` finds each case by its input record (PR numb
 | Someone else's todo, not shown | `ROCK-111` (in the Linear snapshot only) |
 | Base branch with no shown PR, not shown | `branch:acme/rocket:feat/stale` (its PR `#302` is not shown) |
 | Team view: Sprint backlog | `ticket:ROCK-110` (unassigned, not started) |
-| Team view: In Progress/TODO, Not started | `ticket:ROCK-111` (someone's, not started) |
+| Team view: In Progress/TODO, not started | `ticket:ROCK-111` (someone's, not started) |
 | Team view: Outside of github | `ticket:ROCK-121` (In Review, no PR) |
 | Team view: Other CBH PRs | `pr:acme/rocket#160`, a PR with no ticket in the cycle |
-| Team view: PR back with author, mixed with its ticket | `ticket:ROCK-102`, `#102` and `#103` (`#103` is `ci-failing`) |
+| Team view: a PR back with its author, mixed with its ticket | `ticket:ROCK-102`, `#102` and `#103` (`#103` is `ci-failing`) |
 | Checks agree with `ci` and with `null` for no CI | Every PR and branch in `github.json`: `#101` SUCCESS, `#102` PENDING with one running check, `#103` FAILURE with two failed names, `#104` no CI (checks `null`). |

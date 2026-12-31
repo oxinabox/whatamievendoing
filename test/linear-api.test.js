@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchLinear } from '../src/sources/linear-api.js';
+import { checkLinearKey, createLinearLoader, fetchLinear } from '../src/sources/linear-api.js';
 import { checkShape } from '../src/sources/linear.js';
 
 const KEY = 'key-not-real-0000';
@@ -62,13 +62,19 @@ const issueNode = (n, over = {}) => ({
   estimate: 3,
   dueDate: null,
   updatedAt: '2026-12-21T15:00:00.000Z',
+  createdAt: '2026-12-10T09:00:00.000Z',
   state: { name: 'In Progress', type: 'started' },
   assignee: { id: 'usr_me', name: 'Me', displayName: 'Me', avatarUrl: null },
   project: { name: 'Board' },
   labels: conn([{ name: 'backend', color: '#4ea7fc' }]),
   inverseRelations: conn([]),
   attachments: conn([]),
+  history: conn([]),
   ...over,
+});
+// One change to a ticket, as Linear gives it. Only the fields that changed are set; the others are null.
+const change = (at, over = {}) => ({
+  createdAt: at, fromCycleId: null, toCycleId: null, toStateId: null, ...over,
 });
 const blocker = (n) => ({
   type: 'blocks',
@@ -143,17 +149,18 @@ test('one page becomes the snapshot the reader accepts, with the docs shape', as
   }
 });
 
-test('the cycle is asked for as the active one, and the tickets are asked for that cycle only', async () => {
+test('the active cycles are asked for, and the tickets are asked for every active cycle', async () => {
   const { fetch, calls } = scripted([cyclesAnswer(), issuesAnswer([])]);
 
   await fetchLinear({ apiKey: KEY, fetch });
 
   assert.match(calls[0].body.query, /cycles\(first: 1, filter: \{ isActive: \{ eq: true \} \}\)/);
   const query = calls[1].body.query;
-  assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ id: \{ eq: \$cycleId \} \} \}\)/);
-  assert.deepEqual(calls[1].body.variables, { after: null, cycleId: 'cyc_42' });
-  // The issues list and its three nested lists each ask for pageInfo with its cursor.
-  assert.equal(query.match(/pageInfo \{ hasNextPage endCursor \}/g)?.length, 4);
+  assert.match(query, /issues\(first: 50, after: \$after, filter: \{ cycle: \{ isActive: \{ eq: true \} \} \}\)/);
+  assert.doesNotMatch(query, /cycleId|team/);
+  assert.deepEqual(calls[1].body.variables, { after: null });
+  // The issues list and its four nested lists each ask for pageInfo with its cursor.
+  assert.equal(query.match(/pageInfo \{ hasNextPage endCursor \}/g)?.length, 5);
 });
 
 test('each selection asks for the fields the snapshot needs, inside the selection that holds them', async () => {
@@ -162,7 +169,11 @@ test('each selection asks for the fields the snapshot needs, inside the selectio
   const query = calls[1].body.query;
   const node = block(query, 'nodes {');
   expectFields(own(node), ['id', 'identifier', 'title', 'url', 'description', 'priority', 'priorityLabel', 'estimate', 'dueDate',
-    'updatedAt', 'state', 'assignee', 'project', 'labels', 'inverseRelations', 'attachments'], 'an issue');
+    'updatedAt', 'createdAt', 'state', 'assignee', 'project', 'labels', 'inverseRelations', 'attachments', 'history'], 'an issue');
+  const history = block(node, 'history(first: 50) {');
+  expectFields(own(block(history, 'pageInfo {')), ['hasNextPage', 'endCursor'], 'the history pageInfo');
+  // Only what the ages read: when, which cycle it came from and went to, and the state it went to.
+  assert.deepEqual([...own(block(history, 'nodes {'))].sort(), ['createdAt', 'fromCycleId', 'toCycleId', 'toStateId'], 'a change reads exactly these');
   expectFields(own(block(node, 'state {')), ['name', 'type'], 'an issue state');
   expectFields(own(block(node, 'assignee {')), ['id', 'name', 'displayName', 'avatarUrl'], 'an assignee');
   expectFields(own(block(node, 'project {')), ['name'], 'a project');
@@ -183,22 +194,15 @@ test('each selection asks for the fields the snapshot needs, inside the selectio
   expectFields(own(block(query, 'pageInfo {')), ['hasNextPage', 'endCursor'], 'the issues pageInfo');
 });
 
-test('the tickets are asked for whichever cycle the answer names', async () => {
-  const other = { ...cycle, id: 'cyc_77', name: 'Cycle 77', number: 77 };
-  const { fetch, calls } = scripted([cyclesAnswer([other]), issuesAnswer([])]);
-  await fetchLinear({ apiKey: KEY, fetch });
-  assert.equal(calls[1].body.variables.cycleId, 'cyc_77');
-});
-
-test('with two active cycles, the tickets are asked for the first cycle only', async () => {
+test('with two active cycles in different teams, the tickets of both are read, and the first cycle names the snapshot', async () => {
   const other = { ...cycle, id: 'cyc_43', name: 'Cycle 43', number: 43 };
-  const { fetch, calls } = scripted([cyclesAnswer([cycle, other]), issuesAnswer([issueNode(1)])]);
+  const { fetch, calls } = scripted([cyclesAnswer([cycle, other]), issuesAnswer([issueNode(1), issueNode(2)])]);
 
   const snapshot = await fetchLinear({ apiKey: KEY, fetch });
 
   assert.equal(snapshot.data.cycle.id, 'cyc_42');
-  assert.equal(calls[1].body.variables.cycleId, 'cyc_42');
-  assert.match(calls[1].body.query, /cycle: \{ id: \{ eq: \$cycleId \} \}/);
+  assert.equal(snapshot.data.issues.nodes.length, 2);
+  assert.match(calls[1].body.query, /cycle: \{ isActive: \{ eq: true \} \}/);
 });
 
 test('two pages of issues are read to the end, the second asked with the first cursor', async () => {
@@ -237,6 +241,24 @@ test('a nested list with more than its first page is read in full, each page ask
   assert.equal(calls[2].body.variables.id, 'lin_1');
 });
 
+test('a ticket history longer than its first page is read in full, and kept with the ticket createdAt', async () => {
+  const first = Array.from({ length: 50 }, (_, i) => change(`2026-12-11T10:${String(i % 60).padStart(2, '0')}:00.000Z`));
+  const rest = [change('2026-12-20T08:00:00.000Z', { toCycleId: 'cyc_42' })];
+  const { fetch, calls } = scripted([
+    cyclesAnswer(),
+    issuesAnswer([issueNode(1, { history: conn(first, 'h50') })]),
+    moreAnswer('history', rest),
+  ]);
+
+  const snapshot = await fetchLinear({ apiKey: KEY, fetch });
+
+  const [node] = snapshot.data.issues.nodes;
+  assert.deepEqual(node.history.nodes, [...first, ...rest]);
+  assert.equal(node.createdAt, '2026-12-10T09:00:00.000Z');
+  assert.equal(calls[2].body.variables.after, 'h50');
+  assert.match(calls[2].body.query, /history\(first: 50, after: \$after\)/);
+});
+
 test('a label keeps the name of its group, and a label with no group keeps null', async () => {
   const labels = conn([
     { name: '1. needs-more-info', color: '#aaaaaa', parent: { name: 'Triage' } },
@@ -273,6 +295,41 @@ test('a description longer than 240 characters is cut to 240', async () => {
   const { fetch } = scripted([cyclesAnswer(), issuesAnswer([issueNode(1, { description: 'x'.repeat(300) })])]);
   const snapshot = await fetchLinear({ apiKey: KEY, fetch });
   assert.equal(snapshot.data.issues.nodes[0].description.length, 240);
+});
+
+test('with no active cycle in the key\'s view, the loader gives a notice and no data', async () => {
+  const { fetch } = scripted([cyclesAnswer([])]);
+  const loader = createLinearLoader({ apiKey: KEY, staticPath: '/nowhere/linear.json', fetch });
+  const snapshot = await loader();
+  assert.equal(snapshot.source, 'linear-api');
+  assert.match(snapshot.notice, /no active cycle/);
+  assert.equal(snapshot.data, undefined);
+});
+
+test('checkLinearKey asks one small query, sends the key only to Linear, and passes a good key', async () => {
+  const { fetch, calls } = scripted([data({ viewer: { id: 'usr_me' } })]);
+  await checkLinearKey({ apiKey: KEY, fetch });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.headers.Authorization, KEY);
+  assert.doesNotMatch(calls[0].body.query, /mutation/);
+});
+
+test('checkLinearKey with a bad key gives the readable error, and the key is not in it', async () => {
+  const { fetch } = scripted([reply(401, {})]);
+  await assert.rejects(checkLinearKey({ apiKey: KEY, fetch }), (err) => /did not accept the API key/.test(err.message)
+    && !err.message.includes(KEY));
+});
+
+test('checkLinearKey with an answer that has no viewer is a wrong-shape error', async () => {
+  const { fetch } = scripted([data({ viewer: null })]);
+  await assert.rejects(checkLinearKey({ apiKey: KEY, fetch }), (err) => /wrong shape/.test(err.message));
+});
+
+test('with no key and no saved file, the board gets a notice, not an error', async () => {
+  const loader = createLinearLoader({ apiKey: '', staticPath: '/nowhere/linear.json', fetch: null });
+  const snapshot = await loader();
+  assert.equal(snapshot.source, 'none');
+  assert.match(snapshot.notice, /whatamievendoing setup/);
 });
 
 test('no active cycle throws a readable error with a code the caller can read', async () => {

@@ -7,7 +7,7 @@ import { GAP } from '../../web/layout.js';
 import { singles } from './sweep-board.js';
 
 const env = installDom();
-const KEY = 'whatamievendoing.canvas.3';
+const KEY = 'whatamievendoing.canvas.4';
 const GROUPS = [{ id: 'g', title: 'Group G' }, { id: 'h', title: 'Group H' }];
 const CARD = { width: 200, height: 110 };
 
@@ -22,12 +22,16 @@ function renderCard(data) {
 const node = (id, group, extra = {}) => ({
   id, kind: 'pr', title: id, url: `https://example.test/${id}`, group, subgroup: null, extra: false, avatarUrl: null, ...extra,
 });
-const boardOf = (nodes, links = []) => ({ builtAt: '2026-12-22T10:00:00Z', sources: {}, groups: GROUPS, bundles: singles(nodes), nodes, links });
+// Copies of the cards: the layout moves the nodes it is given, and the fixtures above are shared by every test.
+const boardOf = (list, links = []) => {
+  const nodes = list.map((n) => ({ ...n }));
+  return { builtAt: '2026-12-22T10:00:00Z', sources: {}, groups: GROUPS, bundles: singles(nodes), nodes, links };
+};
 const link = (source, target) => ({ id: `blocked-by:${source}->${target}`, source, target, kind: 'blocked-by', resolved: false });
 
-// A saved place written as [x, y, pinned, tether] is completed as a save has it: the home and size of its card.
+// A saved place written as [x, y, pinned] is completed as a save has it: the home and size of its card.
 const HOME = { a: 'g/', b: 'g/', far: 'h/' };
-const whole = (nodes) => Object.fromEntries(Object.entries(nodes).map(([id, [x, y, pinned = false, tether = 0]]) => [id, [x, y, pinned, tether, HOME[id], CARD.width, CARD.height, false]]));
+const whole = (nodes) => Object.fromEntries(Object.entries(nodes).map(([id, [x, y, pinned = false]]) => [id, [x, y, pinned, HOME[id], CARD.width, CARD.height]]));
 function storageOf(state = null) {
   const map = new Map();
   if (state) map.set(KEY, JSON.stringify(state.nodes ? { ...state, nodes: whole(state.nodes) } : state));
@@ -120,6 +124,18 @@ test('a new card is placed near its group, and the settled cards do not move', (
   }
 });
 
+test('a card saved far from its mate comes back at its saved place on reload', () => {
+  const storage = storageOf({
+    view: { x: 0, y: 0, k: 1 },
+    nodes: { a: [5000, 2600, true], b: [0, 0, false] },
+  });
+  const { canvas, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [5000, 2600, true]);
+  assert.deepEqual(topLeft(bundleOf(cards, 'a')), { x: 5000 - CARD.width / 2, y: 2600 - CARD.height / 2 });
+});
+
 test('following a link to a card off screen ends with both ends in view at a readable zoom', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
@@ -182,7 +198,7 @@ test('a card dropped onto another stays where it was dropped and pushes the othe
   }
   env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 400, clientY: 450, timeStamp: 40 }));
   env.runFrames();
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [400, 450, true, 0]);
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [400, 450, true]);
   const b = centreOf(bundleOf(cards, 'b'));
   assert.ok(Math.abs(400 - b.x) >= CARD.width || Math.abs(450 - b.y) >= CARD.height, 'the card it landed on was pushed aside');
 });
@@ -198,7 +214,7 @@ test('a pointer cancel ends the drag, and nothing keeps running', () => {
   env.window.dispatchEvent(new FakeEvent('pointercancel', { pointerId: 1, timeStamp: 20 }));
   env.runFrames();
   assert.equal(env.pending(), 0);
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [0, 450, false, 0], 'the card goes back to where the drag began, not dropped');
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [0, 450, false], 'the card goes back to where the drag began, not dropped');
   assert.deepEqual(topLeft(bundleOf(cards, 'a')), { x: -CARD.width / 2, y: 450 - CARD.height / 2 });
 });
 
@@ -273,24 +289,10 @@ test('a placed board shows all its cards in the frame their places are set, neve
   assert.ok(cards.children.every((s) => !s.classList.contains('placing')), 'the board was shown');
 });
 
-test('a tether saved with a card comes back on reload, and the card is still hinted from the screen', () => {
-  const storage = storageOf({
-    view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [5000, 2600, true, 2], b: [0, 0, false, 0] },
-  });
-  const { canvas, root, cards } = makeCanvas(storage);
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
-  env.runFrames();
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [5000, 2600, true, 2]);
-  assert.deepEqual(topLeft(bundleOf(cards, 'a')), { x: 5000 - CARD.width / 2, y: 2600 - CARD.height / 2 });
-  const hint = root.children.find((c) => c.dataset?.key === 'bundle:a');
-  assert.ok(hint, 'the tethered card that is off screen has an edge hint');
-});
-
 test('following a link from one end lands on the OTHER end', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [300, 300, false, 0], b: [5000, 2600, false, 0] },
+    nodes: { a: [300, 300, false], b: [5000, 2600, false] },
   });
   const { canvas, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')], [link('a', 'b')]));
@@ -309,7 +311,7 @@ test('following a link from one end lands on the OTHER end', () => {
 });
 
 test('focusing a card that is off screen brings it into view', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [5000, 2600, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [5000, 2600, false] } });
   const { canvas, root, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -322,7 +324,7 @@ test('focusing a card that is off screen brings it into view', () => {
 });
 
 test('the click that ends a drag is swallowed, and a later click is not', async () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [400, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -334,14 +336,205 @@ test('the click that ends a drag is swallowed, and a later click is not', async 
   const ending = new FakeEvent('click', { target: aCard });
   root.dispatchEvent(ending);
   assert.equal(ending.defaultPrevented, true, 'the click that ends the drag is swallowed');
-  await new Promise((r) => setTimeout(r, 5));
-  const later = new FakeEvent('click', { target: aCard });
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 0, clientX: 90, clientY: 450, timeStamp: 40, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 90, clientY: 450, timeStamp: 45 }));
+  const later = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 45 });
   root.dispatchEvent(later);
-  assert.equal(later.defaultPrevented, false, 'a later click on the card works');
+  assert.equal(later.defaultPrevented, false, 'a click after a new press on the card works');
+});
+
+// A press, its release and its click on one target, for the hold and modifier tests below.
+const pressAt = (root, target, id, x, y, t) => root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: id, button: 0, clientX: x, clientY: y, timeStamp: t, target }));
+const releaseAt = (id, x, y, t, mods = {}) => env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: id, clientX: x, clientY: y, timeStamp: t, ...mods }));
+const clickAt = (root, target, t, mods = {}) => {
+  const c = new FakeEvent('click', { target, detail: 1, timeStamp: t, ...mods });
+  root.dispatchEvent(c);
+  return c.defaultPrevented;
+};
+
+test('a card held 400 ms without moving does not open its link; held 399 ms it still does', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  pressAt(root, aCard, 1, 0, 450, 0);
+  releaseAt(1, 0, 450, 399);
+  assert.equal(clickAt(root, aCard, 399), false, 'a press held 399 ms opens its link');
+  pressAt(root, aCard, 2, 0, 450, 1000);
+  releaseAt(2, 0, 450, 1400);
+  assert.equal(clickAt(root, aCard, 1400), true, 'a press held 400 ms does not open its link');
+});
+
+test('a quick press whose click is dispatched late still opens its link', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  pressAt(root, aCard, 1, 0, 450, 0);
+  releaseAt(1, 0, 450, 350);
+  assert.equal(clickAt(root, aCard, 450), false, 'a press released at 350 ms opens its link, whenever the click comes');
+});
+
+test('a long Ctrl-click and a long Cmd-click still open their link', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  pressAt(root, aCard, 1, 0, 450, 0);
+  releaseAt(1, 0, 450, 600, { ctrlKey: true });
+  assert.equal(clickAt(root, aCard, 600, { ctrlKey: true }), false, 'a held Ctrl click opens the link, as it does today');
+  pressAt(root, aCard, 2, 0, 450, 1000);
+  releaseAt(2, 0, 450, 1600, { metaKey: true });
+  assert.equal(clickAt(root, aCard, 1600, { metaKey: true }), false, 'a held Cmd click opens the link');
+});
+
+test('the click that ends a real drag is swallowed whether Ctrl or Cmd is held or not', () => {
+  for (const mods of [{ ctrlKey: true }, { metaKey: true }]) {
+    const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+    const { canvas, root, cards } = makeCanvas(storage);
+    canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+    env.runFrames();
+    const aCard = cardIn(bundleOf(cards, 'a'));
+    pressAt(root, aCard, 1, 0, 450, 0);
+    env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10, ...mods }));
+    env.flush(16);
+    releaseAt(1, 90, 450, 1000, mods);
+    assert.equal(clickAt(root, aCard, 1000, mods), true, `a drag held with ${Object.keys(mods)} is not followed by its link`);
+  }
+});
+
+test('a control inside a card is clicked as it is, even held 400 ms', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g')]));
+  env.runFrames();
+  const button = env.document.createElement('button');
+  cellOf(bundleOf(cards, 'a')).append(button);
+  const before = topLeft(bundleOf(cards, 'a'));
+  pressAt(root, button, 1, 0, 450, 0);
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  assert.deepEqual(topLeft(bundleOf(cards, 'a')), before, 'a control pressed inside a card does not drag the card');
+  releaseAt(1, 90, 450, 600);
+  assert.equal(clickAt(root, button, 600), false, 'a control held 400 ms inside a card is clicked as it is');
+});
+
+test('a control pressed with a second pointer during a drag is not swallowed by the drop', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  pressAt(root, aCard, 1, 0, 450, 0);
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  const zoom = env.document.createElement('button');
+  pressAt(root, zoom, 2, 10, 10, 15);
+  releaseAt(1, 90, 450, 20);
+  assert.equal(clickAt(root, zoom, 30), false, 'a control clicked while a card drag ends is not swallowed');
+});
+
+test('a second mouse button pressed during a drag: the primary release click is swallowed', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  pressAt(root, aCard, 1, 0, 450, 0);
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  // The real sequence: the right button goes down while the left is held, then the left is released first.
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 3, timeStamp: 12 }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 2, timeStamp: 14 }));
+  assert.equal(clickAt(root, aCard, 15), true, 'the primary release while the drag is still on is swallowed');
+  releaseAt(1, 90, 450, 20);
+});
+
+test('a cancelled drag is not followed by its link either', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointercancel', { pointerId: 1, timeStamp: 20 }));
+  const ending = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 25 });
+  root.dispatchEvent(ending);
+  assert.equal(ending.defaultPrevented, true, 'the click that ends a cancelled drag is swallowed');
+});
+
+test('a release lost mid-drag still swallows the click that comes after it', async () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 0, timeStamp: 15 }));
+  await new Promise((r) => setTimeout(r, 5));
+  const late = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 30 });
+  root.dispatchEvent(late);
+  assert.equal(late.defaultPrevented, true, 'the click after a lost release is swallowed');
+});
+
+test('the click that ends a drag is swallowed however late it comes, until the next press', async () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  await new Promise((r) => setTimeout(r, 50));
+  const late = new FakeEvent('click', { target: aCard, detail: 1, timeStamp: 80 });
+  root.dispatchEvent(late);
+  assert.equal(late.defaultPrevented, true, 'a click 50 ms after the drop is still swallowed');
+});
+
+test('Enter on a card is never swallowed, even right after a drag', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  const enter = new FakeEvent('click', { target: aCard, detail: 0, timeStamp: 30 });
+  root.dispatchEvent(enter);
+  assert.equal(enter.defaultPrevented, false, 'a keyboard Enter opens the link');
+});
+
+test('a control held down works as it does, and a press on it after a drag is not swallowed', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const aCard = cardIn(bundleOf(cards, 'a'));
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 1, button: 0, clientX: 0, clientY: 450, timeStamp: 0, target: aCard }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 1, clientX: 90, clientY: 450, buttons: 1, timeStamp: 10 }));
+  env.flush(16);
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 450, timeStamp: 20 }));
+  const button = env.document.createElement('button');
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 0, clientX: 10, clientY: 10, timeStamp: 100, target: button }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 10, clientY: 10, timeStamp: 1100 }));
+  const click = new FakeEvent('click', { target: button, detail: 1, timeStamp: 1100 });
+  root.dispatchEvent(click);
+  assert.equal(click.defaultPrevented, false, 'a held control is clicked as it was, not swallowed');
 });
 
 test('a press that does not move is a plain click, not swallowed', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -358,7 +551,7 @@ const moveTo = (x, y, t = 10) => env.window.dispatchEvent(new FakeEvent('pointer
 const up = (x, y) => env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 1, clientX: x, clientY: y, timeStamp: 40 }));
 
 test('a drag whose pointer rests keeps no frames running once the cards have settled', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [400, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -371,7 +564,7 @@ test('a drag whose pointer rests keeps no frames running once the cards have set
 });
 
 test('a drag held in the edge band keeps panning the view', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [700, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [700, 450, false] } });
   const { canvas, root, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -386,23 +579,8 @@ test('a drag held in the edge band keeps panning the view', () => {
   env.runFrames();
 });
 
-test('a card dropped far from its group is saved with a tether', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
-  const { canvas, root, cards } = makeCanvas(storage);
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
-  env.runFrames();
-  down(root, bundleOf(cards, 'a'), 0, 450);
-  moveTo(90, 450, 5);
-  env.flush(16);
-  moveTo(1300, 450, 20);
-  env.runFrames();
-  up(1300, 450);
-  env.runFrames();
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [1300, 450, true, 2], 'the far card is saved pinned, with a group tether');
-});
-
 test('a board given during a drag waits for the drop, then shows', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [400, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -421,7 +599,7 @@ test('a board given during a drag waits for the drop, then shows', () => {
 });
 
 test('nothing is saved while a card is being dragged; the drop saves its places', async () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [400, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -430,7 +608,7 @@ test('nothing is saved while a card is being dragged; the drop saves its places'
   env.runFrames();
   root.dispatchEvent(new FakeEvent('wheel', { deltaX: 0, deltaY: 60, deltaMode: 0, ctrlKey: false, clientX: 10, clientY: 10 }));
   await new Promise((r) => setTimeout(r, 350));
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [0, 450, false, 0], 'the pending save did not write the drag');
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [0, 450, false], 'the pending save did not write the drag');
   up(90, 450);
   env.runFrames();
   assert.equal(saved({ map: storage.map }).nodes.a[2], true, 'the drop saved the card');
@@ -456,7 +634,7 @@ test('two new cards given together each find a place of their own, not the origi
 test('new cards join their group where the group is, far from the origin', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [2000, 1500, true, 0], b: [2250, 1500, true, 0] },
+    nodes: { a: [2000, 1500, true], b: [2250, 1500, true] },
   });
   const { canvas, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
@@ -474,7 +652,7 @@ test('new cards join their group where the group is, far from the origin', () =>
 test('new cards with no group that arrive together are placed nearest their links, whatever order they come in', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [0, 0, true, 0], far: [5000, 0, true, 0] },
+    nodes: { a: [0, 0, true], far: [5000, 0, true] },
   });
   const { canvas, cards } = makeCanvas(storage);
   const old = [node('a', 'g'), node('far', 'h')];
@@ -494,7 +672,7 @@ const blobEl = (id) => {
 };
 
 test('pressing a cloud and moving drags the whole group with the pointer, cards and all', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [220, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [220, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -512,7 +690,7 @@ test('pressing a cloud and moving drags the whole group with the pointer, cards 
 });
 
 test('a cloud pressed without moving does nothing, and its click is not swallowed', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -522,11 +700,11 @@ test('a cloud pressed without moving does nothing, and its click is not swallowe
   const click = new FakeEvent('click', { target: el });
   root.dispatchEvent(click);
   assert.equal(click.defaultPrevented, false);
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [0, 450, false, 0]);
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [0, 450, false]);
 });
 
 test('the middle button pans from over a card, and leaves the card where it is', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -538,11 +716,11 @@ test('the middle button pans from over a card, and leaves the card where it is',
   assert.deepEqual([after.x - before.x, after.y - before.y], [60, 30], 'the view panned with the pointer');
   env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 160, clientY: 130, timeStamp: 20 }));
   env.runFrames();
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [0, 450, false, 0], 'the card did not move');
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [0, 450, false], 'the card did not move');
 });
 
 test('a cloud drag ended by a pointer cancel puts every card back and saves the old places', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [220, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [220, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -555,11 +733,11 @@ test('a cloud drag ended by a pointer cancel puts every card back and saves the 
   env.runFrames();
   assert.equal(env.pending(), 0);
   assert.deepEqual(topLeft(bundleOf(cards, 'a')), { x: -CARD.width / 2, y: 450 - CARD.height / 2 }, 'the cloud is back where it began');
-  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 4), [0, 450, false, 0], 'and nothing was dropped');
+  assert.deepEqual(saved({ map: storage.map }).nodes.a.slice(0, 3), [0, 450, false], 'and nothing was dropped');
 });
 
 test('a board given during a cloud drag waits for the drop, then shows with the cloud where it was dropped', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [220, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [220, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -583,7 +761,7 @@ const spaceHeldThen = (root, after) => {
   after();
 };
 test('losing the window focus ends a held Space, so a card drag moves the card and not the view', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -598,7 +776,7 @@ test('losing the window focus ends a held Space, so a card drag moves the card a
   assert.equal(saved({ map: storage.map }).nodes.a[0], 90, 'the card moved with the pointer');
 });
 test('a page hidden while Space is held ends the held Space, so a card drag moves the card', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, world, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -617,7 +795,7 @@ test('a page hidden while Space is held ends the held Space, so a card drag move
 });
 
 test('the middle button\'s auxclick over a card is swallowed too, so no link opens in another tab', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -630,17 +808,18 @@ test('the middle button\'s auxclick over a card is swallowed too, so no link ope
   assert.equal(aux.defaultPrevented, true);
 });
 
+// The hints below are for group h, which lies off screen: its cards are the far card 'far'.
 test('an edge hint stays clear of the reserved rectangle in the top left, read when hints are drawn', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [-300, -102, true, 2], b: [0, 0, false, 0] },
+    nodes: { far: [-300, -102, true], b: [0, 0, false] },
   });
   const pill = { x: 0, y: 0, width: 300, height: 120 };
   const { canvas, root } = makeCanvas(storage, { reserved: () => pill });
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  canvas.show(boardOf([node('far', 'h'), node('b', 'g')]));
   env.runFrames();
-  const hint = root.children.find((c) => c.dataset?.key === 'bundle:a');
-  assert.ok(hint, 'the card off screen to the left has an edge hint');
+  const hint = root.children.find((c) => c.dataset?.key === 'group:h');
+  assert.ok(hint, 'the group off screen to the left has an edge hint');
   const m = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(hint.style.transform);
   const y = Number(m[2]);
   const HINT_HEIGHT = 24; // HINT.height in canvas.js
@@ -650,13 +829,13 @@ test('an edge hint stays clear of the reserved rectangle in the top left, read w
 test('a hint with no free place is not shown, and comes back when there is room', () => {
   const storage = storageOf({
     view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [-300, -102, true, 2], b: [0, 0, false, 0] },
+    nodes: { far: [-300, -102, true], b: [0, 0, false] },
   });
   let pill = { x: 0, y: 0, width: 5000, height: 5000 };
   const { canvas, root } = makeCanvas(storage, { reserved: () => pill });
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  canvas.show(boardOf([node('far', 'h'), node('b', 'g')]));
   env.runFrames();
-  const hint = () => root.children.find((c) => c.dataset?.key === 'bundle:a');
+  const hint = () => root.children.find((c) => c.dataset?.key === 'group:h');
   assert.equal(hint(), undefined);
   pill = null;
   canvas.redraw();
@@ -664,12 +843,29 @@ test('a hint with no free place is not shown, and comes back when there is room'
   assert.ok(hint(), 'with room again, the hint is back');
 });
 
-test('a canvas that changes size redraws its hints and the minimap frame', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [5000, 450, true, 2], b: [300, 450, false, 0] } });
-  const { canvas, root, controls } = makeCanvas(storage);
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+test('redraw re-reads the reserved rectangle, so a pill that changed size moves the hints without a pan', () => {
+  const storage = storageOf({
+    view: { x: 0, y: 0, k: 1 },
+    nodes: { far: [-300, -102, true], b: [0, 0, false] },
+  });
+  let pill = null;
+  const { canvas, root } = makeCanvas(storage, { reserved: () => pill });
+  canvas.show(boardOf([node('far', 'h'), node('b', 'g')]));
   env.runFrames();
-  const hintX = () => Number(/translate\((-?[\d.e-]+)px/.exec(root.children.find((c) => c.dataset?.key === 'bundle:a').style.transform)[1]);
+  pill = { x: 0, y: 0, width: 300, height: 120 };
+  canvas.redraw();
+  env.runFrames();
+  const hint = root.children.find((c) => c.dataset?.key === 'group:h');
+  const y = Number(/translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(hint.style.transform)[2]);
+  assert.ok(y >= pill.height || y + 24 <= pill.y, `hint at y ${y} clears the rectangle after redraw`);
+});
+
+test('a canvas that changes size redraws its hints and the minimap frame', () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { far: [5000, 450, true], b: [300, 450, false] } });
+  const { canvas, root, controls } = makeCanvas(storage);
+  canvas.show(boardOf([node('far', 'h'), node('b', 'g')]));
+  env.runFrames();
+  const hintX = () => Number(/translate\((-?[\d.e-]+)px/.exec(root.children.find((c) => c.dataset?.key === 'group:h').style.transform)[1]);
   const frame = controls.children.at(-1).children.at(-1);
   assert.ok(hintX() > 1000, 'the hint is at the right edge');
   env.resize(root, 600, 700);
@@ -682,7 +878,7 @@ const tickets = (status) => [node('a', 'g', { title: 'a', status }), node('b', '
 const blocked = (resolved) => [{ ...link('a', 'b'), resolved }];
 
 test('a refresh that rebuilds the focused card leaves the focus on it, and does not move the view', () => {
-  const { canvas, root, world, cards } = makeCanvas(storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [200, 450, false, 0], b: [600, 450, false, 0] } }));
+  const { canvas, root, world, cards } = makeCanvas(storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [200, 450, false], b: [600, 450, false] } }));
   canvas.show(boardOf(tickets('pending'), blocked(false)));
   env.runFrames();
   cardIn(bundleOf(cards, 'a')).focus();
@@ -698,7 +894,7 @@ test('a refresh that rebuilds the focused card leaves the focus on it, and does 
 });
 
 test('a refresh that rebuilds the link buttons leaves the focus on the same link, and on nothing when it is gone', () => {
-  const { canvas, cards } = makeCanvas(storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [200, 450, false, 0], b: [600, 450, false, 0] } }));
+  const { canvas, cards } = makeCanvas(storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [200, 450, false], b: [600, 450, false] } }));
   canvas.show(boardOf(tickets('x'), blocked(false)));
   env.runFrames();
   const stops = () => stopsIn(bundleOf(cards, 'a')).children;
@@ -713,28 +909,11 @@ test('a refresh that rebuilds the link buttons leaves the focus on the same link
   assert.equal(env.document.activeElement, null);
 });
 
-test('redraw re-reads the reserved rectangle, so a pill that changed size moves the hints without a pan', () => {
-  const storage = storageOf({
-    view: { x: 0, y: 0, k: 1 },
-    nodes: { a: [-300, -102, true, 2], b: [0, 0, false, 0] },
-  });
-  let pill = null;
-  const { canvas, root } = makeCanvas(storage, { reserved: () => pill });
-  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
-  env.runFrames();
-  pill = { x: 0, y: 0, width: 300, height: 120 };
-  canvas.redraw();
-  env.runFrames();
-  const hint = root.children.find((c) => c.dataset?.key === 'bundle:a');
-  const y = Number(/translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(hint.style.transform)[2]);
-  assert.ok(y >= pill.height || y + 24 <= pill.y, `hint at y ${y} clears the rectangle after redraw`);
-});
-
 // A move that reports the buttons held: a mouse with none held after a lost release, or a touch or pen still in contact (1).
 const held = (id, x, y, buttons, t = 10) => env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: id, buttons, clientX: x, clientY: y, timeStamp: t }));
 
 test('a card drag whose release was lost ends at the place it was last held, and a held button keeps it going', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -752,7 +931,7 @@ test('a card drag whose release was lost ends at the place it was last held, and
 });
 
 test('a cloud drag whose release was lost ends at its last held place', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [220, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [220, 450, false] } });
   const { canvas, root } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
   env.runFrames();
@@ -766,7 +945,7 @@ test('a cloud drag whose release was lost ends at its last held place', () => {
 });
 
 test('a pan whose release was lost stops panning', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([node('a', 'g')]));
   env.runFrames();
@@ -787,4 +966,73 @@ test('a pan just before the page is hidden is saved then, not left to the pause,
   assert.deepEqual(saved(storage).view, before, 'the pan is not saved yet: the pause has not run out');
   env.window.dispatchEvent(new FakeEvent('pagehide'));
   assert.notDeepEqual(saved(storage).view, before, 'the pan is in storage when the page is hidden');
+});
+
+const wheelPan = (root) => root.dispatchEvent(new FakeEvent('wheel', { deltaX: 0, deltaY: 60, deltaMode: 0, ctrlKey: false, clientX: 10, clientY: 10 }));
+const pageHide = () => env.window.dispatchEvent(new FakeEvent('pagehide'));
+const pageShow = () => env.window.dispatchEvent(new FakeEvent('pageshow'));
+
+test('a save whose pause has already run is not run again when the page is hidden mid-glide', async () => {
+  const storage = storageOf();
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const before = storage.map.get(KEY);
+  root.dispatchEvent(new FakeEvent('pointerdown', { pointerId: 2, button: 1, clientX: 100, clientY: 100, timeStamp: 0, target: cardIn(bundleOf(cards, 'a')) }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 2, buttons: 1, clientX: 160, clientY: 130, timeStamp: 10 }));
+  env.window.dispatchEvent(new FakeEvent('pointermove', { pointerId: 2, buttons: 1, clientX: 220, clientY: 160, timeStamp: 20 }));
+  env.window.dispatchEvent(new FakeEvent('pointerup', { pointerId: 2, clientX: 220, clientY: 160, timeStamp: 30 }));
+  env.flush(16);
+  env.flush(32);
+  await new Promise((r) => setTimeout(r, 350)); // the pause after the pan runs, mid-glide: it saves the view then
+  const paused = storage.map.get(KEY);
+  assert.notEqual(paused, before, 'the pause saved the view mid-glide');
+  env.flush(48);
+  env.flush(64);
+  assert.ok(env.pending() > 0, 'the glide is still going, with nothing pending');
+  pageHide();
+  assert.equal(storage.map.get(KEY), paused, 'the view the glide has reached since is not saved');
+});
+
+test('a save pending during a card drag is not written when the page is hidden; the drop still saves', async () => {
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false], b: [400, 450, false] } });
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  down(root, bundleOf(cards, 'a'), 0, 450);
+  moveTo(90, 450);
+  env.runFrames();
+  const during = storage.map.get(KEY);
+  wheelPan(root);
+  pageHide();
+  assert.equal(storage.map.get(KEY), during, 'the drag is not written');
+  up(90, 450);
+  env.runFrames();
+  assert.equal(saved({ map: storage.map }).nodes.a[2], true, 'the drop saved the card');
+});
+
+test('a save pending while cards with no saved place are being placed is not written when the page is hidden', () => {
+  const storage = storageOf();
+  const { canvas, root } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  const before = storage.map.get(KEY);
+  canvas.show(boardOf([node('c', 'g'), node('d', 'g')])); // all new: placed again, hidden until drawn
+  wheelPan(root);
+  pageHide();
+  assert.equal(storage.map.get(KEY), before, 'the cards still being placed are not saved');
+});
+
+test('after the page is hidden and shown again, the next pan is saved', async () => {
+  const storage = storageOf();
+  const { canvas, root } = makeCanvas(storage);
+  canvas.show(boardOf([node('a', 'g'), node('b', 'g')]));
+  env.runFrames();
+  wheelPan(root);
+  pageHide();
+  pageShow();
+  const afterHide = storage.map.get(KEY);
+  wheelPan(root);
+  await new Promise((r) => setTimeout(r, 350));
+  assert.notEqual(storage.map.get(KEY), afterHide, 'the pan after showing again is saved');
 });

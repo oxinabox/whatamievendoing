@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 import { buildBoard as buildBoardViews } from '../src/model/board.js';
+import { prStatus } from '../src/model/turn.js';
 
 const load = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 
@@ -94,6 +95,8 @@ test('a blocker outside the cycle is built from its relation, with the null fiel
     priority: null,
     labels: [],
     description: null,
+    openSince: null,
+    waitingSince: null,
   });
   assert.ok(built.links.some((l) => l.kind === 'blocked-by' && l.source === 'ticket:ROCK-101'
     && l.target === 'ticket:ROCK-999' && l.resolved === false));
@@ -586,8 +589,8 @@ test('team arrow: an unassigned to-do with nothing started is Sprint backlog, wi
   assert.deepEqual([teamNode('ticket:ROCK-110').group, teamNode('ticket:ROCK-110').subgroup], ['team-sprint-backlog', null]);
 });
 
-test('team arrow: a to-do assigned to someone else, not started, is In Progress/TODO, Not started', () => {
-  assert.deepEqual([teamNode('ticket:ROCK-111').group, teamNode('ticket:ROCK-111').subgroup], ['team-in-progress', 'Not started']);
+test('team arrow: a to-do assigned to someone else, not started, is team-in-progress, with no subgroup', () => {
+  assert.deepEqual([teamNode('ticket:ROCK-111').group, teamNode('ticket:ROCK-111').subgroup], ['team-in-progress', null]);
 });
 
 test('team arrow: an In Review ticket with no PR is In Review, Outside of github', () => {
@@ -600,31 +603,30 @@ test('team arrow: a PR with no ticket in the cycle is Other CBH PRs, with its re
     ['team-other-prs', fork.repository.nameWithOwner]);
 });
 
-test('team mixed: ROCK-102 and its two PRs, one of them back with its author, are In Progress/TODO, PR back with author', () => {
+test('team mixed: ROCK-102 and its two PRs, one of them back with its author, are team-in-progress', () => {
   for (const id of ['ticket:ROCK-102', 'pr:acme/rocket#102', 'pr:acme/rocket#103']) {
-    assert.deepEqual([teamNode(id).group, teamNode(id).subgroup], ['team-in-progress', 'PR back with author'], id);
+    assert.deepEqual([teamNode(id).group, teamNode(id).subgroup], ['team-in-progress', null], id);
   }
 });
 
-// Every id in every bundle's columns, with its repeats: a card drawn twice in one bundle is counted twice.
-const columnIds = (view) => view.bundles.flatMap((b) => [...b.tickets, ...b.prs]);
-const countOf = (list, id) => list.filter((x) => x === id).length;
+// How many times an id is in one bundle column ('tickets' or 'prs'), repeats included: a card drawn twice counts twice.
+const inColumn = (view, column, id) => view.bundles.reduce((n, b) => n + b[column].filter((x) => x === id).length, 0);
 
 test('team: every ticket in the cycle is on the team board exactly once, as a node and as a bundle card', () => {
-  const ids = columnIds(team);
   for (const issue of cycle) {
     const id = `ticket:${issue.identifier}`;
     assert.equal(team.nodes.filter((n) => n.id === id).length, 1, `node ${id}`);
-    assert.equal(countOf(ids, id), 1, `bundle card ${id}`);
+    assert.equal(inColumn(team, 'tickets', id), 1, `bundle card ${id} in tickets`);
+    assert.equal(inColumn(team, 'prs', id), 0, `${id} is not in the PR column`);
   }
 });
 
 test('team: every open PR is on the team board exactly once, as a node and as a bundle card', () => {
-  const ids = columnIds(team);
   for (const p of prs) {
     const id = `pr:${p.repository.nameWithOwner}#${p.number}`;
     assert.equal(team.nodes.filter((n) => n.id === id).length, 1, `node ${id}`);
-    assert.equal(countOf(ids, id), 1, `bundle card ${id}`);
+    assert.equal(inColumn(team, 'prs', id), 1, `bundle card ${id} in prs`);
+    assert.equal(inColumn(team, 'tickets', id), 0, `${id} is not in the ticket column`);
   }
 });
 
@@ -642,7 +644,7 @@ test('team: every stack link the me board shows is on the team board too, since 
   assert.deepEqual(meStacks.filter((id) => !teamStacks.has(id)), []);
 });
 
-test('team mixed, on a real board: an unassigned to-do and an assigned one, both attached to one draft PR, are one In progress bundle', () => {
+test('team mixed, on a real board: an unassigned to-do and an assigned one, both attached to one draft PR, are one team-in-progress bundle', () => {
   const changed = JSON.parse(JSON.stringify(linear));
   const draft = { sourceType: 'github', title: 'acme/rocket#105', url: 'https://github.com/acme/rocket/pull/105' };
   for (const identifier of ['ROCK-110', 'ROCK-111']) issueOf(changed.data.issues.nodes, identifier).attachments.nodes.push(draft);
@@ -651,6 +653,53 @@ test('team mixed, on a real board: an unassigned to-do and an assigned one, both
   assert.ok(shared.tickets.includes('ticket:ROCK-110') && shared.tickets.includes('ticket:ROCK-111'), 'one bundle with both tickets');
   for (const id of ['ticket:ROCK-110', 'ticket:ROCK-111', 'pr:acme/rocket#105']) {
     const node = find(v.nodes, (n) => n.id === id, id);
-    assert.deepEqual([node.group, node.subgroup], ['team-in-progress', 'In progress'], id);
+    assert.deepEqual([node.group, node.subgroup], ['team-in-progress', null], id);
+  }
+});
+
+// ---- ages: the times each card's bolts start from ----
+
+test('a ticket node has its cycle and status times from its history, and a PR node has its draft and turn times', () => {
+  const changed = JSON.parse(JSON.stringify(linear));
+  const ticket = issueOf(changed.data.issues.nodes, 'ROCK-110');
+  ticket.createdAt = '2026-12-01T09:00:00.000Z';
+  ticket.history = { nodes: [{ createdAt: '2026-12-05T09:00:00.000Z', fromCycleId: null, toCycleId: null, toStateId: 's2' }] };
+  const v = buildBoardViews({ github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views.me;
+  const node = find(v.nodes, (n) => n.id === 'ticket:ROCK-110', 'ROCK-110');
+  assert.deepEqual([node.openSince, node.waitingSince], ['2026-12-01T09:00:00.000Z', '2026-12-05T09:00:00.000Z']);
+  for (const n of v.nodes.filter((x) => x.kind === 'pr')) {
+    const record = github.prs.find((p) => `pr:${p.repository.nameWithOwner}#${p.number}` === n.id);
+    assert.deepEqual([n.openSince, n.waitingSince], [prStatus(record).openSince, prStatus(record).waitingSince], n.id);
+    if (n.turn === 'draft') assert.deepEqual([n.openSince, n.waitingSince], [null, null], n.id);
+  }
+});
+
+test('a branch, and a blocker outside the cycle, have no ages', () => {
+  const built = buildBoard({ github, linear, errors: { github: null, linear: null }, now: NOW });
+  const cycleIds = new Set(linear.data.issues.nodes.map((i) => `ticket:${i.identifier}`));
+  for (const n of built.nodes.filter((x) => x.kind === 'branch' || (x.kind === 'ticket' && !cycleIds.has(x.id)))) {
+    assert.deepEqual([n.openSince, n.waitingSince], [null, null], n.id);
+  }
+});
+
+test('a snapshot saved before the ages existed builds with no ages on any ticket, and the rest unchanged', () => {
+  const old = JSON.parse(JSON.stringify(linear));
+  for (const i of old.data.issues.nodes) {
+    delete i.createdAt;
+    delete i.history;
+  }
+  const built = buildBoard({ github, linear: old, errors: { github: null, linear: null }, now: NOW });
+  assert.ok(built.nodes.filter((n) => n.kind === 'ticket').every((n) => n.openSince === null && n.waitingSince === null));
+  assert.ok(built.nodes.some((n) => n.kind === 'ticket'));
+});
+
+test('the team view has the same ages as the me view, for the same card', () => {
+  const changed = JSON.parse(JSON.stringify(linear));
+  issueOf(changed.data.issues.nodes, 'ROCK-110').createdAt = '2026-12-01T09:00:00.000Z';
+  issueOf(changed.data.issues.nodes, 'ROCK-110').history = { nodes: [] };
+  const both = buildBoardViews({ github, linear: changed, errors: { github: null, linear: null }, now: NOW }).views;
+  for (const id of ['ticket:ROCK-110', 'pr:acme/rocket#105']) {
+    const me = find(both.me.nodes, (n) => n.id === id, id), team = find(both.team.nodes, (n) => n.id === id, id);
+    assert.deepEqual([team.openSince, team.waitingSince], [me.openSince, me.waitingSince], id);
   }
 });

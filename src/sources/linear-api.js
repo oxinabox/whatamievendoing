@@ -1,4 +1,5 @@
 // Reads the active cycle and its tickets from Linear's GraphQL API. Sends queries only, never a mutation.
+import { existsSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { checkShape, checkSnapshot, pageRule, pick, readLinear, schema } from './linear.js';
 
@@ -14,23 +15,26 @@ const NESTED = {
   labels: { first: 10, fields: 'name color parent { name }' },
   inverseRelations: { first: 20, fields: 'type issue { id identifier title url state { name type } }' },
   attachments: { first: 10, fields: 'sourceType title url' },
+  // Every change to the ticket: its cycle and its status, with the time of each.
+  history: { first: 50, fields: 'createdAt fromCycleId toCycleId toStateId' }, // only what the ages read (src/model/ages.js)
 };
 // `after` is given only on the follow-up call for one issue's list.
 const connection = (name, after = '') => `${name}(first: ${NESTED[name].first}${after}) { pageInfo { hasNextPage endCursor } nodes { ${NESTED[name].fields} } }`;
 
-const CYCLE_QUERY = `query Cycle {
+// One active cycle, the first the key can see: it names the snapshot's cycle. The tickets come from ISSUES_QUERY.
+const CYCLE_QUERY = `query Cycles {
   viewer { id }
   cycles(first: 1, filter: { isActive: { eq: true } }) { nodes { id name number startsAt endsAt } }
 }`;
 
-// Only the tickets of the one cycle the snapshot names, so the page and its tickets always match.
-const ISSUES_QUERY = `query Issues($after: String, $cycleId: ID!) {
-  issues(first: 50, after: $after, filter: { cycle: { id: { eq: $cycleId } } }) {
+// The tickets of every active cycle the key can see, so the board shows what Linear shows now.
+const ISSUES_QUERY = `query Issues($after: String) {
+  issues(first: 50, after: $after, filter: { cycle: { isActive: { eq: true } } }) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id identifier title url description priority priorityLabel estimate dueDate updatedAt
+      id identifier title url description priority priorityLabel estimate dueDate updatedAt createdAt
       state { name type } assignee { id name displayName avatarUrl } project { name }
-      ${connection('labels')} ${connection('inverseRelations')} ${connection('attachments')}
+      ${connection('labels')} ${connection('inverseRelations')} ${connection('attachments')} ${connection('history')}
     }
   }
 }`;
@@ -98,7 +102,8 @@ const cleanError = (err, key) => {
   return out;
 };
 
-async function readSnapshot(apiKey, fetch, now) {
+// One GraphQL caller for a key. Its errors are already readable, and the key is not in them.
+function graphqlFor(apiKey, fetch, now) {
   // Retries network failures and 5xx answers. Other answers are final.
   async function send(query, variables) {
     for (let attempt = 0; ; attempt += 1) {
@@ -141,6 +146,11 @@ async function readSnapshot(apiKey, fetch, now) {
     if (!body?.data) throw new Error('Linear answer had no data');
     return body.data;
   }
+  return graphql;
+}
+
+async function readSnapshot(apiKey, fetch, now) {
+  const graphql = graphqlFor(apiKey, fetch, now);
 
   // A nested list can hold more than its first page, so the rest is read for that one issue.
   async function allNested(issue) {
@@ -158,7 +168,7 @@ async function readSnapshot(apiKey, fetch, now) {
   const cycle = named(cycles?.nodes?.[0]);
   checkShape('Linear answer', cycle, schema.data.cycle, 'the cycle');
 
-  const loadIssues = (after) => graphql(ISSUES_QUERY, { after, cycleId: cycle.id }).then((d) => d.issues);
+  const loadIssues = (after) => graphql(ISSUES_QUERY, { after }).then((d) => d.issues);
   const issues = await readAll(await loadIssues(null), loadIssues, 'the issues');
   for (const issue of issues) await allNested(issue);
 
@@ -180,6 +190,17 @@ export async function fetchLinear({ apiKey, fetch = globalThis.fetch, now = Date
   }
 }
 
+// One small query, which checks the key before the setup keeps it.
+export async function checkLinearKey({ apiKey, fetch = globalThis.fetch, now = Date.now }) {
+  if (!apiKey) throw new Error('No Linear API key. Set LINEAR_API_KEY to a personal API key from Linear.');
+  try {
+    const { viewer } = await graphqlFor(apiKey, fetch, now)('query Viewer { viewer { id } }');
+    if (typeof viewer?.id !== 'string') throw new Error('Linear answer has the wrong shape: the viewer is missing');
+  } catch (err) {
+    throw cleanError(err, apiKey);
+  }
+}
+
 // The loader for one run. With a key it reads Linear live, without one it reads the saved file. A live failure
 // is thrown and never replaced by the file, so the store keeps its last good data and shows the error.
 // No active cycle is not a failure: it resolves to a snapshot with a notice and no data, dated when Linear answered.
@@ -188,6 +209,10 @@ export function createLinearLoader({ apiKey, staticPath, fetch = globalThis.fetc
   const key = apiKey?.trim();
   let retryAt = 0;
   return async function loadLinear() {
+    // Linear is optional: with no key and no saved file, the board shows GitHub only, with a notice.
+    if (!key && !existsSync(staticPath)) {
+      return { fetchedAt: new Date(now()).toISOString(), source: 'none', notice: 'Linear is not set up. Run `whatamievendoing setup` to add a key.' };
+    }
     if (!key) return readLinear({ path: staticPath });
     if (now() < retryAt) {
       throw new Error(`Linear is rate limiting this key. Not asking again before ${new Date(retryAt).toISOString()}.`);

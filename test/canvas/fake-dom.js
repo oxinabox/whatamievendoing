@@ -117,6 +117,10 @@ class FakeElement extends FakeTarget {
     this.attributes[name] = String(value);
   }
 
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
+
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
@@ -234,6 +238,8 @@ class FakeElement extends FakeTarget {
   matches(selector) {
     return selector.split(',').some((part) => {
       const s = part.trim();
+      const compound = s.match(/^\.([\w-]+)\[([\w-]+)\]$/); // a class with an attribute, as '.card[data-tip]'
+      if (compound) return this.classList.contains(compound[1]) && this.getAttribute(compound[2]) !== null;
       if (s.startsWith('[')) return this.getAttribute(s.slice(1, -1)) !== null;
       return s.startsWith('.') ? this.classList.contains(s.slice(1)) : this.localName === s;
     });
@@ -264,6 +270,8 @@ export function installDom() {
   globalThis.window = window;
   globalThis.requestAnimationFrame = (fn) => { queue.push(fn); return queue.length; };
   globalThis.cancelAnimationFrame = () => {};
+  // A card has no border in the fake: the bolt is drawn over its whole box.
+  globalThis.getComputedStyle = () => ({ borderLeftWidth: '0px', borderTopWidth: '0px' });
   const observers = [];
   globalThis.ResizeObserver = class {
     constructor(fn) { this.fn = fn; }

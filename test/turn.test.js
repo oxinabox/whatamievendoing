@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
-import { prTurn } from '../src/model/turn.js';
+import { prStatus } from '../src/model/turn.js';
 
 const load = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 
@@ -18,9 +18,10 @@ const review = (minute, state, author = user('sam')) => ({
 const ready = (minute) => ({ __typename: 'ReadyForReviewEvent', createdAt: t(minute) });
 const convert = (minute) => ({ __typename: 'ConvertToDraftEvent', createdAt: t(minute) });
 const requested = (minute) => ({ __typename: 'ReviewRequestedEvent', createdAt: t(minute) });
-const pr = ({ timeline = [], pushes = [], ci = null, isDraft = false, mergeable, conflicts } = {}) => ({
+const pr = ({ timeline = [], pushes = [], ci = null, isDraft = false, mergeable, conflicts, createdAt = t(0) } = {}) => ({
   number: 1,
   isDraft,
+  createdAt,
   ci,
   mergeable,
   conflicts,
@@ -39,14 +40,14 @@ test('every PR node in board.json gets the same turn, approval and reviews from 
   for (const node of shown) {
     const record = github.prs.find((p) => prId(p) === node.id);
     assert.ok(record, `no GitHub record for ${node.id}`);
-    const { turn, approved, reviews } = prTurn(record);
+    const { turn, approved, reviews } = prStatus(record);
     assert.deepEqual({ turn, approved, reviews }, { turn: node.turn, approved: node.approved, reviews: node.reviews }, node.id);
   }
 });
 
 test('every PR in github.json, shown or not, has a turn and reviews sorted by login with no repeats', () => {
   for (const record of github.prs) {
-    const { turn, reviews } = prTurn(record);
+    const { turn, reviews } = prStatus(record);
     assert.ok(['ready', 'ci-pending', 'ci-failing', 'reviewer', 'author', 'draft'].includes(turn), prId(record));
     const logins = reviews.map((r) => r.login);
     assert.deepEqual(logins, [...new Set(logins)].sort(), prId(record));
@@ -93,14 +94,14 @@ const SHOWN = {
 
 for (const [state, setup] of Object.entries(SETUP)) {
   test(`setup for ${state} reaches ${state}`, () => {
-    const result = prTurn(pr({ timeline: setup }));
+    const result = prStatus(pr({ timeline: setup }));
     assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN[state]);
   });
 
   for (const [kind, event] of Object.entries(EVENT)) {
     const next = NEXT[state][kind];
     test(`${state} + ${kind} goes to ${next}`, () => {
-      const result = prTurn(pr({
+      const result = prStatus(pr({
         timeline: [...setup, ...(event.timeline ?? [])],
         pushes: event.pushes ?? [],
       }));
@@ -112,17 +113,17 @@ for (const [state, setup] of Object.entries(SETUP)) {
 // ---- the start state ----
 
 test('a PR that starts as a draft ignores an approval until it is marked ready', () => {
-  const result = prTurn(pr({ timeline: [review(1, 'APPROVED'), ready(2)] }));
+  const result = prStatus(pr({ timeline: [review(1, 'APPROVED'), ready(2)] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.reviewer);
 });
 
 test('a PR that goes to draft and back to ready is approved by an approval after that', () => {
-  const result = prTurn(pr({ timeline: [convert(1), ready(2), review(3, 'APPROVED')] }));
+  const result = prStatus(pr({ timeline: [convert(1), ready(2), review(3, 'APPROVED')] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.approved);
 });
 
 test('a draft PR is draft, approved is false, and its reviews are still listed', () => {
-  const result = prTurn(pr({ isDraft: true, timeline: [review(1, 'APPROVED')] }));
+  const result = prStatus(pr({ isDraft: true, timeline: [review(1, 'APPROVED')] }));
   assert.equal(result.turn, 'draft');
   assert.equal(result.approved, false);
   assert.deepEqual(result.reviews.map((r) => r.login), ['sam']);
@@ -132,24 +133,24 @@ test('a draft PR is draft, approved is false, and its reviews are still listed',
 
 test('events are replayed in time order, not in list order', () => {
   // Listed out of order: the ready at minute 2 comes first in time, so the approval at 3 lands after it.
-  const result = prTurn(pr({ timeline: [review(3, 'APPROVED'), ready(2)] }));
+  const result = prStatus(pr({ timeline: [review(3, 'APPROVED'), ready(2)] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.approved);
 });
 
 test('at the same instant a push counts before a review, so the PR ends with the author', () => {
-  const result = prTurn(pr({ timeline: [review(5, 'COMMENTED')], pushes: [t(5)] }));
+  const result = prStatus(pr({ timeline: [review(5, 'COMMENTED')], pushes: [t(5)] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.author);
 });
 
 test('at the same instant a review counts before a new review request, so the PR ends with the reviewer', () => {
   // Listed request first: only the time-and-kind order gives reviewer; list order would give author.
-  const result = prTurn(pr({ timeline: [requested(5), review(5, 'COMMENTED')] }));
+  const result = prStatus(pr({ timeline: [requested(5), review(5, 'COMMENTED')] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.reviewer);
 });
 
 test('times are compared as dates, so a push half a second after a review is after it, with or without milliseconds', () => {
   // As strings, "10:05:00.500Z" sorts before "10:05:00Z" and would wrongly put the push first.
-  const result = prTurn(pr({
+  const result = prStatus(pr({
     timeline: [{ __typename: 'PullRequestReview', submittedAt: '2026-01-01T10:05:00Z', state: 'COMMENTED', author: user('sam') }],
     pushes: ['2026-01-01T10:05:00.500Z'],
   }));
@@ -160,28 +161,28 @@ test('times are compared as dates, so a push half a second after a review is aft
 
 test('an approved PR takes its turn from CI: SUCCESS and null are ready, PENDING and FAILURE are CI turns', () => {
   const approved = [review(1, 'APPROVED')];
-  assert.equal(prTurn(pr({ timeline: approved, ci: 'SUCCESS' })).turn, 'ready');
-  assert.equal(prTurn(pr({ timeline: approved, ci: null })).turn, 'ready');
-  assert.equal(prTurn(pr({ timeline: approved, ci: 'PENDING' })).turn, 'ci-pending');
-  assert.equal(prTurn(pr({ timeline: approved, ci: 'FAILURE' })).turn, 'ci-failing');
-  assert.equal(prTurn(pr({ timeline: approved, ci: 'FAILURE' })).approved, true);
+  assert.equal(prStatus(pr({ timeline: approved, ci: 'SUCCESS' })).turn, 'ready');
+  assert.equal(prStatus(pr({ timeline: approved, ci: null })).turn, 'ready');
+  assert.equal(prStatus(pr({ timeline: approved, ci: 'PENDING' })).turn, 'ci-pending');
+  assert.equal(prStatus(pr({ timeline: approved, ci: 'FAILURE' })).turn, 'ci-failing');
+  assert.equal(prStatus(pr({ timeline: approved, ci: 'FAILURE' })).approved, true);
 });
 
 test('CI does not change a PR that is not approved', () => {
-  assert.equal(prTurn(pr({ timeline: [review(1, 'CHANGES_REQUESTED')], ci: 'FAILURE' })).turn, 'author');
-  assert.equal(prTurn(pr({ ci: 'PENDING' })).turn, 'reviewer');
+  assert.equal(prStatus(pr({ timeline: [review(1, 'CHANGES_REQUESTED')], ci: 'FAILURE' })).turn, 'author');
+  assert.equal(prStatus(pr({ ci: 'PENDING' })).turn, 'reviewer');
 });
 
 // ---- who counts ----
 
 test('a bot changes request does not take back an approval', () => {
   const bot = { __typename: 'Bot', login: 'review-bot[bot]', avatarUrl: 'https://avatars.example.com/u/review-bot' };
-  const result = prTurn(pr({ timeline: [review(1, 'APPROVED'), review(2, 'CHANGES_REQUESTED', bot)] }));
+  const result = prStatus(pr({ timeline: [review(1, 'APPROVED'), review(2, 'CHANGES_REQUESTED', bot)] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.approved);
 });
 
 test('the author\'s own approval does not approve a PR that nobody else reviewed', () => {
-  const result = prTurn(pr({ timeline: [review(4, 'APPROVED', user('me-user'))] }));
+  const result = prStatus(pr({ timeline: [review(4, 'APPROVED', user('me-user'))] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.reviewer);
 });
 
@@ -190,14 +191,14 @@ test('a deleted account, a pending review, a dismissed review and the author\'s 
   const pending = { __typename: 'PullRequestReview', submittedAt: null, state: 'PENDING', author: user('sam') };
   const dismissed = review(3, 'DISMISSED');
   const own = review(4, 'APPROVED', user('me-user'));
-  const result = prTurn(pr({ timeline: [review(1, 'APPROVED'), ghost, pending, dismissed, own] }));
+  const result = prStatus(pr({ timeline: [review(1, 'APPROVED'), ghost, pending, dismissed, own] }));
   assert.deepEqual({ turn: result.turn, approved: result.approved }, SHOWN.approved);
 });
 
 test('reviews list: one entry per person, the latest counted review, bots and ghosts kept, the author left out', () => {
   const bot = { __typename: 'Bot', login: 'review-bot[bot]', avatarUrl: 'https://avatars.example.com/u/review-bot' };
   const ghost = { __typename: 'PullRequestReview', submittedAt: t(3), state: 'COMMENTED', author: null };
-  const result = prTurn(pr({
+  const result = prStatus(pr({
     timeline: [
       review(1, 'COMMENTED', user('me-user')),
       review(2, 'COMMENTED', bot),
@@ -221,7 +222,7 @@ const CONFLICT = { base: 'main', files: null, count: null };
 
 test('an approved PR that conflicts waits for its author, whatever CI says, and stays approved', () => {
   for (const ci of ['SUCCESS', 'PENDING', 'FAILURE', null]) {
-    const got = prTurn(pr({ timeline: approvedTimeline, ci, mergeable: 'CONFLICTING' }));
+    const got = prStatus(pr({ timeline: approvedTimeline, ci, mergeable: 'CONFLICTING' }));
     assert.equal(got.turn, 'author', `CI ${ci}`);
     assert.equal(got.approved, true, `CI ${ci}`);
   }
@@ -231,7 +232,7 @@ test('an approved PR that does not conflict keeps its CI turn, and UNKNOWN or no
   const turns = { SUCCESS: 'ready', PENDING: 'ci-pending', FAILURE: 'ci-failing' };
   for (const mergeable of ['MERGEABLE', 'UNKNOWN', undefined]) {
     for (const [ci, turn] of Object.entries(turns)) {
-      const got = prTurn(pr({ timeline: approvedTimeline, ci, mergeable }));
+      const got = prStatus(pr({ timeline: approvedTimeline, ci, mergeable }));
       assert.equal(got.turn, turn, `${mergeable} with CI ${ci}`);
       assert.equal(got.approved, true);
     }
@@ -239,16 +240,69 @@ test('an approved PR that does not conflict keeps its CI turn, and UNKNOWN or no
 });
 
 test('a PR that conflicts but is not approved keeps reviewer, author, and draft turns', () => {
-  assert.equal(prTurn(pr({ timeline: [requested(1)], mergeable: 'CONFLICTING' })).turn, 'reviewer');
-  assert.equal(prTurn(pr({ timeline: [review(2, 'CHANGES_REQUESTED', user('kim'))], mergeable: 'CONFLICTING' })).turn, 'author');
-  const draft = prTurn(pr({ isDraft: true, mergeable: 'CONFLICTING' }));
+  assert.equal(prStatus(pr({ timeline: [requested(1)], mergeable: 'CONFLICTING' })).turn, 'reviewer');
+  assert.equal(prStatus(pr({ timeline: [review(2, 'CHANGES_REQUESTED', user('kim'))], mergeable: 'CONFLICTING' })).turn, 'author');
+  const draft = prStatus(pr({ isDraft: true, mergeable: 'CONFLICTING' }));
   assert.equal(draft.turn, 'draft');
   assert.equal(draft.approved, false);
 });
 
 test('the turn of an approved conflict does not depend on the file list', () => {
-  const withFiles = prTurn(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', conflicts: CONFLICT }));
-  const withoutFiles = prTurn(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', conflicts: null }));
+  const withFiles = prStatus(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', conflicts: CONFLICT }));
+  const withoutFiles = prStatus(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', conflicts: null }));
   assert.equal(withFiles.turn, 'author');
   assert.equal(withoutFiles.turn, 'author');
+});
+
+// ---- ages: when the PR left draft, and when its turn last changed ----
+
+// The two ages out of a prStatus result, which also carries the turn and reviews.
+const agesOf = ({ openSince, waitingSince }) => ({ openSince, waitingSince });
+
+test('a PR that was never a draft is open since createdAt, and waiting since then until its turn changes', () => {
+  const fresh = prStatus(pr({ createdAt: t(0) }));
+  assert.deepEqual(agesOf(fresh), { openSince: t(0), waitingSince: t(0) });
+});
+
+test('a draft has no ages at all', () => {
+  assert.deepEqual(agesOf(prStatus(pr({ isDraft: true, createdAt: t(0) }))), { openSince: null, waitingSince: null });
+});
+
+test('a PR that was a draft is open since its last ready for review, and waiting since then', () => {
+  const ages = prStatus(pr({ timeline: [ready(5)], createdAt: t(0) }));
+  assert.deepEqual(agesOf(ages), { openSince: t(5), waitingSince: t(5) });
+});
+
+test('open age uses the last ready for review, after a draft again', () => {
+  const ages = prStatus(pr({ timeline: [ready(2), convert(4), ready(6)], createdAt: t(0) }));
+  assert.equal(ages.openSince, t(6));
+});
+
+test('waiting age restarts when the reviewer answers, and when the author pushes', () => {
+  assert.equal(prStatus(pr({ timeline: [requested(1), review(7, 'CHANGES_REQUESTED', user('kim'))] })).waitingSince, t(7));
+  assert.equal(prStatus(pr({ timeline: [review(2, 'CHANGES_REQUESTED', user('kim'))], pushes: [t(8)] })).waitingSince, t(8));
+});
+
+test('an event that does not change the turn does not restart waiting age', () => {
+  const ages = prStatus(pr({ timeline: [requested(9)], createdAt: t(0) }));
+  assert.equal(ages.waitingSince, t(0));
+});
+
+test('CI results never restart waiting age, pending, failing or passing', () => {
+  for (const ci of ['PENDING', 'FAILURE', 'SUCCESS']) {
+    const ages = prStatus(pr({ timeline: [requested(1)], ci, createdAt: t(0) }));
+    assert.equal(ages.waitingSince, t(0), ci);
+  }
+});
+
+test('an approved PR is waiting since its approval, and keeps that time when it conflicts', () => {
+  const approved = prStatus(pr({ timeline: approvedTimeline, ci: 'SUCCESS', createdAt: t(0) }));
+  const conflicting = prStatus(pr({ timeline: approvedTimeline, ci: 'SUCCESS', mergeable: 'CONFLICTING', createdAt: t(0) }));
+  assert.equal(approved.waitingSince, conflicting.waitingSince);
+  assert.notEqual(approved.waitingSince, t(0));
+});
+
+test('a missing or unreadable time gives no age, never a wrong one', () => {
+  assert.deepEqual(agesOf(prStatus(pr({ createdAt: null }))), { openSince: null, waitingSince: null });
+  assert.deepEqual(agesOf(prStatus(pr({ createdAt: 'not a time' }))), { openSince: null, waitingSince: null });
 });

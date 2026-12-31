@@ -9,6 +9,8 @@ import {
 import { createMinimap } from './minimap.js';
 import { linkName, loopBow, loopRoom } from './links.js';
 import { createTip } from './tip.js';
+import { clearBolt, measureBolt, touchPads } from './bolt.js';
+import { dressCard } from './cards.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_FOLLOW_K = 0.9; // a followed link ends at this zoom or more, so the titles stay readable
@@ -16,18 +18,14 @@ const MIN_K = 0.1, MAX_K = 2;
 const EDGE = 56, EDGE_SPEED = 14; // px band at each edge that pans a dragged bundle, px per frame
 const ARROW = 70;
 const SLOP = 4; // px a press may move before it counts as a drag
+const HOLD = 400; // ms a press on a card may be held before its link never opens
 const LAYOUT_MS = 4; // layout work per frame; drawing gets the rest of the 8 ms
 const CONTROLS = { right: 210, top: 190 }; // px the zoom buttons and the minimap take at the top right
 const HINT = { inset: 0, height: 24, char: 6.4, pad: 16 }; // edge hints: flush with the screen, 12 px text
 const CONTROL = 'button, input, textarea, select, .canvas-controls';
 const TYPING = /^(input|textarea|select)$/i;
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// The away subgroups the saved records of these bundles say are away: a record counts only for the home it was saved with.
-const awayOfRecords = (list, known) => new Set(list
-  .filter((n) => n.subgroup != null && known[n.id]?.[4] === homeOf(n) && known[n.id][7])
-  .map(homeOf));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const clip = (text) => (text.length > 28 ? `${text.slice(0, 27)}…` : text);
 // The cards of a bundle, the tickets' column first.
 const cardsOf = (item) => item.columns.flat();
 // The frame round a bundle's two columns, in px outside each column's box: the margins canvas.css gives the columns.
@@ -64,7 +62,7 @@ function outlineSpots(card, column, grow) {
 }
 
 // `centre` is the group placed in the middle; `storageKey` is where the saved places go. Both are set per view by the page.
-export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey }) {
+export function createCanvas({ root, renderCard, createLinks, createBlobs, storage, reduced = false, reserved = () => null, centre = CENTRE_GROUP, storageKey, bolts = false }) {
   const store = createPositionStore(storage, storageKey);
   const saved = store.load();
   // Open tabs share one saved layout. `known` is each bundle's record as this tab has it, so it can tell what it has
@@ -88,7 +86,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   let drawnK = null; // the zoom the cards, blobs and links were last drawn at
   let viewShown = null; // the view the tooltip was last closed for: a change of it closes the tooltip
   let hoverId = null, focusId = null; // card ids
-  let dropped = false; // a press that moved: the click that ends it is swallowed
+  let dropped = false; // a drag or a pan that moved: its click is swallowed, until the next press
   let gesture = null; // the drag or pan in progress: { nodeId, cancel() }
   let edgeTick = null; // set while a dragged bundle is at the edge of the screen
   let anim = null, glideV = null;
@@ -138,8 +136,8 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   const bundleOf = (target) => items.get(target?.closest?.('.canvas-bundle')?.dataset.bundle) ?? null;
   const cardOf = (target) => cards.get(target?.closest?.('.canvas-cell')?.dataset.card) ?? null;
   // A card's place: its bundle's place plus its offset inside the bundle, at the size it was measured.
-  const cardRect = (card) => {
-    const r = rectOf(card.item.node);
+  const cardRect = (card, node = card.item.node) => {
+    const r = rectOf(node);
     return { x: r.x + card.dx, y: r.y + card.dy, width: card.width, height: card.height };
   };
   // Where a link ends: on a framed card, one of its spots on the frame's outline (see outlineSpots), chosen by links.js; any
@@ -225,7 +223,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
         element.classList.add('arriving');
       }
     }
-    blobList = blobsFor(nodes, groups, new Set(layout.away()));
+    blobList = blobsFor(nodes, groups);
     blobs.update(blobList, view.k, { keep: dragging });
     lines.update({ links, rects, activeId: activeId(), scale: view.k });
     minimap.cards([...cards.values()].map((card) => ({ rect: cardRect(card), group: card.item.node.group })));
@@ -250,14 +248,6 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       const sr = screenOf(unionOf(rs));
       if (meets(sr)) continue;
       targets.push({ id: `group:${g.id}`, label: g.title, x: sr.x + sr.width / 2, y: sr.y + sr.height / 2, run: () => goGroup(g.id) });
-    }
-    for (const item of items.values()) {
-      const { node } = item;
-      if (!node.tether) continue;
-      const sr = screenOf(rectOf(node));
-      if (meets(sr)) continue;
-      const label = clip(cardsOf(item)[0].data.title);
-      targets.push({ id: `bundle:${node.id}`, label, x: sr.x + sr.width / 2, y: sr.y + sr.height / 2, run: () => jump(centreRect(rectOf(node), view.k, size())) });
     }
     const spots = hintSpots(
       targets.map((t) => ({ id: t.id, x: t.x, y: t.y, w: HINT.pad + HINT.char * t.label.length })),
@@ -296,24 +286,16 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   // this tab last read it: that one is taken over with the next board.
   // The saved bundles as a layout graph, with the places and sizes they were saved at. Each record's home is group/sub.
   function savedGraph() {
-    return Object.entries(known).filter(([, r]) => r[4] !== undefined && r[5] !== undefined).map(([id, [x, y, pinned, tether, home, width, height]]) => {
+    return Object.entries(known).filter(([, r]) => r[3] !== undefined && r[4] !== undefined).map(([id, [x, y, pinned, home, width, height]]) => {
       const [group, ...sub] = home.split('/');
-      return { id, group: group || null, subgroup: sub.join('/') || null, x, y, pinned, tether, width, height };
+      return { id, group: group || null, subgroup: sub.join('/') || null, x, y, pinned, width, height };
     });
   }
   function persist(dragged = []) {
     if (dragging || placing || !sources || !viewSet) return;
     const held = new Set(dragged.map((n) => n.id));
     const stored = store.load();
-    // The away flag: a bundle this tab dragged takes the layout's. Any other keeps the flag stored for its home, or, when
-    // it joins a home it did not have, the flag an away subgroup has in storage. So a stale tab cannot bring a subgroup back.
-    const awayStored = new Set(Object.values(stored.nodes ?? {}).filter((r) => r[7]).map((r) => r[4]));
-    const now = savedOf([...items.values()].map(({ node }) => layout.placeOf(node)), new Set(layout.away())); // where a drop is easing to
-    for (const [id, record] of Object.entries(now)) {
-      if (held.has(id)) continue;
-      const own = stored.nodes?.[id];
-      record[7] = own?.[4] === record[4] ? own[7] : awayStored.has(record[4]);
-    }
+    const now = savedOf([...items.values()].map(({ node }) => layout.placeOf(node))); // where a drop is easing to
     let changed = Object.entries(now).filter(([id, record]) => held.has(id) || !sameJson(known[id], record));
     const failed = Object.values(sources).some((s) => s.error || !s.fetchedAt);
     let gone = failed ? [] : Object.keys(known).filter((id) => !items.has(id));
@@ -362,6 +344,21 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     if (placing) { placing = false; revealing = true; }
     startView();
     persist(dragged);
+    dressAges();
+  }
+  // The bolts, words and tooltips of every card. The touching sides come from the places the layout has now, so this runs
+  // only when the layout is at rest (settled) and after a board (show), never while a card is dragged or the view is zoomed.
+  // With the switch off no pads are worked out, nothing is measured and no bolt is drawn; the words and tooltips are always set.
+  function dressAges() {
+    root.classList.toggle('age-lightning', bolts); // the card's own stacking context, only while bolts are drawn
+    if (dragging) return;
+    const list = [...cards.values()];
+    const now = Date.now();
+    // Every read first, then every write: a read after a write makes the browser lay the page out again for each card.
+    const boxes = new Map(bolts ? list.map((card) => [card.id, measureBolt(card.element)]) : []);
+    // Where a drop is easing to, not where the card is still drawn: a neighbour it pushes away must not keep its touching side.
+    const pads = bolts ? touchPads(new Map(list.map((card) => [card.id, cardRect(card, layout.placeOf(card.item.node))]))) : new Map();
+    for (const card of list) dressCard(card.element, card.data, now, pads.get(card.id), boxes.get(card.id) ?? null);
   }
   function startView() {
     if (viewSet || !items.size) return;
@@ -374,7 +371,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   }
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(persist, 300);
+    saveTimer = setTimeout(() => { saveTimer = 0; persist(); }, 300);
   }
   // A save still waiting for its pause is written when the page is hidden: a link to the other view leaves at once, so
   // the timer would never fire. persist still applies its own guards, so a drag in progress is not saved.
@@ -487,9 +484,9 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     scheduleSave();
   }
 
+  // No timer: a release can arrive late (after a lost one), so the flag lasts until the next press.
   function swallowClick() {
     dropped = true;
-    setTimeout(() => { dropped = false; }, 0); // the click that ends a press comes at once, or not at all
   }
 
   // Background press: pans at once. A press that moves past SLOP swallows the click that ends it, so a pan
@@ -593,12 +590,17 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       window.removeEventListener('pointercancel', down);
       gesture = null;
       edgeTick = null;
-      if (!moved) return;
+      // A press held HOLD ms without a move opens no link, judged at the release, not at the click (Ctrl and Cmd keep theirs).
+      if (!moved) {
+        if (!cancelled && ev.timeStamp - e.timeStamp >= HOLD && !ev.ctrlKey && !ev.metaKey) swallowClick();
+        return;
+      }
       dragging = false;
       item.element.classList.remove('dragging');
       root.classList.remove('dragging');
+      swallowClick();
       if (cancelled) layout.cancel(n);
-      else { swallowClick(); layout.release(n); }
+      else layout.release(n);
       applyPending();
       paint('nodes');
     };
@@ -651,8 +653,9 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
       if (!moved) return;
       dragging = false;
       root.classList.remove('dragging');
+      swallowClick();
       if (cancelled) layout.cancelBlob();
-      else { swallowClick(); layout.releaseBlob(); }
+      else layout.releaseBlob();
       applyPending();
       paint('nodes');
     };
@@ -676,6 +679,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
 
   root.addEventListener('pointerdown', (e) => {
     tip.hide(); // any press (a drag, a pan, a middle button, Space) closes the tooltip
+    dropped = false; // a new press: an earlier drag's click is not swallowed, even if this press is on a control
     if ((e.button !== 0 && e.button !== 1) || e.target.closest?.(CONTROL)) return;
     if (e.button === 1) e.preventDefault(); // the middle button pans; it does not scroll the page
     stopMotion();
@@ -688,9 +692,11 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     else if (blob) gesture = blobGesture(e, blob.getAttribute('data-blob'));
     else gesture = panGesture(e);
   });
+  // A card's link does not open after a drag, or while a drag is still on (a second button). A keyboard Enter (detail 0)
+  // is never swallowed, and a control keeps its click.
   root.addEventListener('click', (e) => {
-    if (!dropped) return;
-    dropped = false;
+    if (e.detail === 0 || e.target.closest?.(CONTROL)) return;
+    if (!dropped && !dragging) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
@@ -799,7 +805,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     if (placing) element.classList.add('placing'); // hidden like the others until the first placing is done
     bundlesLayer.append(element);
     const node = {
-      id: bundle.id, group: bundle.group, subgroup: bundle.subgroup, width: 0, height: 0, x: 0, y: 0, pinned: false, tether: 0,
+      id: bundle.id, group: bundle.group, subgroup: bundle.subgroup, width: 0, height: 0, x: 0, y: 0, pinned: false,
     };
     const item = { id: bundle.id, node, element, columns: [], pose: '' };
     items.set(bundle.id, item);
@@ -850,7 +856,7 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     const placed = new Set(nodes.filter((n) => !waiting.has(n)).map((n) => n.id));
     while (queue.length) {
       const node = takeNext(queue, placed, bundleLinks);
-      const spot = placeNew(node, nodes.filter((n) => n === node || !waiting.has(n)), groups, bundleLinks, new Set(layout.away()));
+      const spot = placeNew(node, nodes.filter((n) => n === node || !waiting.has(n)), groups, bundleLinks);
       node.x = spot.x;
       node.y = spot.y;
       waiting.delete(node);
@@ -973,24 +979,24 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     for (const node of nodes) {
       const pos = known[node.id];
       if (!pos || !(added.has(node) || theirs.has(node.id))) continue;
-      [node.x, node.y, node.pinned, node.tether] = [pos[0], pos[1], pos[2], pos[3] ?? 0];
+      [node.x, node.y, node.pinned] = [pos[0], pos[1], pos[2]];
     }
     // A bundle whose group or subgroup changed is placed like a new one, pinned or not: its old place was in the old
     // cloud. It changed since this page last drew it, or, when the page has drawn nothing of it yet, since its save.
     // None: a new bundle, or an older save, which counts as unchanged.
     const moved = new Set(nodes.filter((n) => {
-      const was = shown.get(n.id) ?? known[n.id]?.[4];
+      const was = shown.get(n.id) ?? known[n.id]?.[3];
       return was !== undefined && was !== homeOf(n);
     }));
-    for (const node of moved) Object.assign(node, { pinned: false, tether: 0 });
+    for (const node of moved) Object.assign(node, { pinned: false });
     for (const node of nodes) {
       const record = known[node.id];
-      node.changed = !record || record[4] === undefined || moved.has(node) || (record[5] !== undefined && (record[5] !== node.width || record[6] !== node.height));
+      node.changed = !record || record[3] === undefined || moved.has(node) || (record[4] !== undefined && (record[4] !== node.width || record[5] !== node.height));
     }
     // The first board of this page is a refresh against the saved layout, so a bundle that went while the page was closed
     // still counts as drawn before.
-    if (!booted) { booted = true; layout.setGraph(savedGraph(), [], groups, awayOfRecords(savedGraph(), known)); }
-    layout.setGraph(nodes, bundleLinks, groups, awayOfRecords(nodes, known));
+    if (!booted) { booted = true; layout.setGraph(savedGraph(), [], groups); }
+    layout.setGraph(nodes, bundleLinks, groups);
     // The same board as was last settled: by this page, with nothing taken over since, or by whoever saved last.
     const signature = signatureOf(nodes);
     const same = (signature === shownBoard && !theirs.size) || signature === store.load().board;
@@ -1010,8 +1016,18 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     }
     if (!layout.busy()) startView();
     persist(); // every board is saved as soon as it is placed: an older save learns its groups at its first opening
+    dressAges(); // a refresh redraws every age, so they move on while the page is open
     paint('nodes');
   }
 
-  return { show, redraw: () => paint('nodes') }; // redraw: the hints re-read the reserved rectangle when its size changes
+  // redraw: the hints re-read the reserved rectangle when its size changes. setBolts: the Age Lightning switch, at once.
+  return {
+    show,
+    redraw: () => paint('nodes'),
+    setBolts: (on) => {
+      bolts = on;
+      if (!on) for (const card of cards.values()) clearBolt(card.element);
+      dressAges();
+    },
+  };
 }

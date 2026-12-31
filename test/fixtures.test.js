@@ -22,7 +22,7 @@ const FINISHED = ['completed', 'canceled', 'duplicate'];
 const BACKLOG_BLOCKER_NODE = {
   id: 'ticket:ROCK-150', kind: 'ticket', title: 'Backfill the old exports', url: 'https://linear.app/acme/issue/ROCK-150',
   group: null, subgroup: null, extra: true, avatarUrl: null, identifier: 'ROCK-150', status: 'Backlog',
-  statusType: 'backlog', mine: false, priority: null, labels: [], description: null,
+  statusType: 'backlog', mine: false, priority: null, labels: [], description: null, openSince: null, waitingSince: null,
 };
 const BACKLOG_BLOCKER_LINK = {
   id: 'blocked-by:ticket:ROCK-103->ticket:ROCK-150', source: 'ticket:ROCK-103', target: 'ticket:ROCK-150',
@@ -472,7 +472,7 @@ test('a ticket whose attachment is a merged PR: ROCK-140 is in progress, with no
   assert.deepEqual(attached, ['https://github.com/acme/rocket/pull/119']);
   assert.equal(branch('acme/rocket', 'feat/done-thing').mergedPr.url, attached[0]);
   assert.equal(node('ticket:ROCK-140').group, 'my-in-progress');
-  assert.equal(node('ticket:ROCK-140').subgroup, 'In progress');
+  assert.equal(node('ticket:ROCK-140').subgroup, null);
   assert.equal(hasNode(board, 'pr:acme/rocket#119'), false);
 });
 
@@ -550,7 +550,7 @@ test('my todo: ROCK-103 is assigned to the viewer, not started, and is in my-in-
   assert.equal(i.assignee.id, linear.data.viewer.id);
   assert.equal(i.assignee.name, 'Me');
   assert.equal(node('ticket:ROCK-103').group, 'my-in-progress');
-  assert.equal(node('ticket:ROCK-103').subgroup, 'Not started');
+  assert.equal(node('ticket:ROCK-103').subgroup, null);
 });
 
 test("someone else's todo is not shown: ROCK-111 is unstarted and assigned to someone else", () => {
