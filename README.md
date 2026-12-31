@@ -26,12 +26,12 @@ The first start checks your GitHub login, asks for one thing, saves the answer, 
 ```mermaid
 flowchart TD
   accTitle: Install and start: the first start and later starts
-  accDescr: The start checks git, then the GitHub login. In a terminal, with the setup command or on a first start (no .env saved yet), it checks that the login is a member of the organisation, asks for the Linear key, and saves the answers. Then the board opens. Otherwise, including a first start with no terminal, it goes straight to the board.
-  st(["whatamievendoing"]) --> g{"git on your PATH?"}
+  accDescr: The start checks git, then the GitHub login. On a first start in a terminal (no .env saved yet), it checks that the login is a member of the organisation, asks for the Linear key, and saves the answers. Then the board opens. Otherwise, including a first start with no terminal, it goes straight to the board.
+  st(["whatamievendoing, no command"]) --> g{"git on your PATH?"}
   g -->|no| s_git(["stops: install git"])
   g -->|yes| t{"GitHub login found?<br/>(GITHUB_TOKEN, or gh auth token)"}
   t -->|no| s_tok(["stops: no GitHub token"])
-  t -->|yes| f{"In a terminal, with the setup command<br/>or no .env saved yet?"}
+  t -->|yes| f{"First start, in a terminal?<br/>(no .env saved yet)"}
   f -->|no| board(["board opens at 127.0.0.1:8787"])
   f -->|yes| org{"Is this login a member of cellbauhaus?"}
   org -->|no| s_org(["stops: says how to fix the login"])
@@ -47,7 +47,7 @@ flowchart TD
 
 The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
 
-Later starts ask nothing. To change the key, run `whatamievendoing setup` in a terminal, which asks again. A first start with no terminal to ask in asks nothing and saves nothing, so the next start in a terminal asks.
+Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks the same questions again. Without a terminal, setup stops with an error. A first start with no terminal to ask in asks nothing and saves nothing, so the next start in a terminal asks.
 
 The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
