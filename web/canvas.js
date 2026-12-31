@@ -136,8 +136,8 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
   const bundleOf = (target) => items.get(target?.closest?.('.canvas-bundle')?.dataset.bundle) ?? null;
   const cardOf = (target) => cards.get(target?.closest?.('.canvas-cell')?.dataset.card) ?? null;
   // A card's place: its bundle's place plus its offset inside the bundle, at the size it was measured.
-  const cardRect = (card) => {
-    const r = rectOf(card.item.node);
+  const cardRect = (card, node = card.item.node) => {
+    const r = rectOf(node);
     return { x: r.x + card.dx, y: r.y + card.dy, width: card.width, height: card.height };
   };
   // Where a link ends: on a framed card, one of its spots on the frame's outline (see outlineSpots), chosen by links.js; any
@@ -356,7 +356,8 @@ export function createCanvas({ root, renderCard, createLinks, createBlobs, stora
     const now = Date.now();
     // Every read first, then every write: a read after a write makes the browser lay the page out again for each card.
     const boxes = new Map(bolts ? list.map((card) => [card.id, measureBolt(card.element)]) : []);
-    const pads = bolts ? touchPads(new Map(list.map((card) => [card.id, cardRect(card)]))) : new Map();
+    // Where a drop is easing to, not where the card is still drawn: a neighbour it pushes away must not keep its touching side.
+    const pads = bolts ? touchPads(new Map(list.map((card) => [card.id, cardRect(card, layout.placeOf(card.item.node))]))) : new Map();
     for (const card of list) dressCard(card.element, card.data, now, pads.get(card.id), boxes.get(card.id) ?? null);
   }
   function startView() {

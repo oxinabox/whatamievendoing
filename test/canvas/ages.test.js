@@ -7,7 +7,7 @@ import { dressCard } from '../../web/cards.js';
 import { singles } from './sweep-board.js';
 
 const env = installDom();
-const KEY = 'whatamievendoing.canvas.3';
+const KEY = 'whatamievendoing.canvas.4';
 const GROUPS = [{ id: 'g', title: 'Group G' }];
 const CARD = { width: 200, height: 110 };
 const DAY = 86_400_000;
@@ -87,10 +87,11 @@ test('with the switch off there are no bolts, but the words and the tooltip stay
 });
 
 test('ticking the switch draws every bolt at once with no card moving, and unticking removes them', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 'g/', 200, 110], b: [400, 450, false, 'g/', 200, 110] } });
   const { canvas, cards } = makeCanvas(storage, false);
   canvas.show(boardOf([aged('a'), aged('b')]));
   env.runFrames();
+  assert.deepEqual(JSON.parse(storage.map.get(KEY)).nodes.b.slice(0, 2), [400, 450], 'the saved places are kept, so they are the ones drawn');
   const before = cardsOf(cards);
   canvas.setBolts(true);
   assert.equal(bolts(cardIn(bundleOf(cards, 'a'))).length, 2);
@@ -192,7 +193,7 @@ test('hovering a card with ages opens its words in the tooltip, and a card with 
 });
 
 test('no bolt work at all during a drag or a zoom: no card size is read', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 'g/', 200, 110], b: [400, 450, false, 'g/', 200, 110] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([aged('a'), aged('b')]));
   env.runFrames();
@@ -214,7 +215,7 @@ test('no bolt work at all during a drag or a zoom: no card size is read', () => 
 });
 
 test('the switch flipped during a drag draws nothing until the release', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 'g/', 200, 110], b: [400, 450, false, 'g/', 200, 110] } });
   const { canvas, root, cards } = makeCanvas(storage, false);
   canvas.show(boardOf([aged('a'), aged('b')]));
   env.runFrames();
@@ -233,7 +234,7 @@ test('the switch flipped during a drag draws nothing until the release', () => {
 });
 
 test('a board that changes during a drag is drawn at the release: a PR that turned into a draft loses its bolt and its ages', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 'g/', 200, 110], b: [400, 450, false, 'g/', 200, 110] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([aged('a'), aged('b')]));
   env.runFrames();
@@ -255,8 +256,29 @@ test('a board that changes during a drag is drawn at the release: a PR that turn
   assert.equal(after.attributes['data-tip'], undefined, 'no age tooltip on the draft');
 });
 
+test('a drop that pushes the card next to it off the seam takes the touching side off at once, not at the next redraw', () => {
+  const storage = storageOf(null);
+  const { canvas, root, cards } = makeCanvas(storage);
+  canvas.show(boardOf([aged('a'), aged('b')]));
+  env.runFrames();
+  const { view, nodes: at } = JSON.parse(storage.map.get(KEY));
+  // Drop a so its right edge lands exactly on b's left edge: b is then pushed 10 units away, so nothing touches at rest.
+  const sx = at.a[0] + 100 + view.x, sy = at.a[1] + 55 + view.y;
+  const tx = sx + (at.b[0] - 200 - at.a[0]);
+  const a = cardIn(bundleOf(cards, 'a'));
+  pointerDown(root, a, sx, sy);
+  pointerMove(tx, sy);
+  pointerMove(tx, sy, 20);
+  pointerUp(tx, sy);
+  const saved = JSON.parse(storage.map.get(KEY)).nodes;
+  assert.ok(saved.b[0] > at.b[0] + 5, `b was pushed away: ${at.b[0]} to ${saved.b[0]}`);
+  const padOf = (card) => JSON.parse(card.ageKey)[1];
+  assert.deepEqual(padOf(a), [0, 0, 0, 0], 'a has no touching side once the drop lands');
+  assert.deepEqual(padOf(cardIn(bundleOf(cards, 'b'))), [0, 0, 0, 0], 'b has no touching side once the drop lands');
+});
+
 test('a drag does not draw any bolt again, and the drop draws them at rest', () => {
-  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 0], b: [400, 450, false, 0] } });
+  const storage = storageOf({ view: { x: 0, y: 0, k: 1 }, nodes: { a: [0, 450, false, 'g/', 200, 110], b: [400, 450, false, 'g/', 200, 110] } });
   const { canvas, root, cards } = makeCanvas(storage);
   canvas.show(boardOf([aged('a'), aged('b')]));
   env.runFrames();

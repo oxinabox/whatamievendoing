@@ -338,9 +338,9 @@ A context bundle is shown whole, and its nodes have `group` null, `subgroup` nul
 
 ### Team view
 
-The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in the current cycle and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. The chart is `.village/grouping-chart/team.py`. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
+The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in every active cycle the key can see and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. The chart is `.village/grouping-chart/team.py`. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
 
-- **No ticket in the current cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
+- **No ticket in any active cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
 - **Any ticket or PR in progress or still to do?** The same test as the me view.
   - **A PR back with its author, a PR ready to merge, a started one, or a ticket someone is assigned to?** `team-in-progress`, with no subgroup.
   - Otherwise, nothing is started and nobody has it: `team-sprint-backlog`, with no subgroup.
