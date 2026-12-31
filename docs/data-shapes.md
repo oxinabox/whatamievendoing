@@ -99,33 +99,25 @@ A snapshot saved before `checks` existed has no such field. It still loads, and 
 
 ### Conflicts
 
-GitHub says whether a PR conflicts (`mergeable`), not which files. The files come from git: for each conflicting PR, `git merge-tree --write-tree` merges the base branch's current tip with the PR's head commit, and the paths git reports are the files. Each repo has one blobless bare clone under `data/conflicts/<owner>/<name>.git`, which holds only the commits it needs (each base and head commit, fetched by id); it is never checked out. The answers are kept in `data/conflicts/answers.json`. Git's answers are kept by repo and by the base and head commit ids, so a PR whose commits did not change gets no git work, and the kept answers survive a restart. A clone is made again when it is asked for and has had no successful fetch and merge for a day. A clone not used for 30 days is removed; the sweep touches only `data/conflicts/`, and never a clone a job is using. Git runs at most 4 processes at once, and never two jobs on one clone. A refresh waits at most 3 seconds for git; a PR still being worked out has `files` null and gets its files on a later refresh. Git version 2.41 or later is needed (`merge-tree --write-tree`, and `--attr-source` so the base commit's own attributes decide the merge); without it, or on a failed git call, `files` and `count` are null. A PR with no conflict makes no git work and no extra request. A PR GitHub has not worked out (`UNKNOWN`) is asked once more after the other requests; the answer counts only if the PR is still open with the same head and base, and it has no conflicts if it is still unknown. The list keeps 1000 paths at most; `count` is the full number. Folder lines in the tooltip are shown up to 1000 files. Git's token is passed only in its environment, never in arguments or in the clone's config.
+GitHub says whether a PR conflicts (`mergeable`), not which files. The files come from git: for each conflicting PR, `git merge-tree --write-tree` merges the base branch's current tip with the PR's head commit, and the paths git reports are the files. Each repo has one blobless bare clone under `data/conflicts/<owner>/<name>.git`, which holds only the commits it needs (each base and head commit, fetched by id); it is never checked out. The answers are kept in `data/conflicts/answers.json`. Git's answers are kept by repo and by the base and head commit ids, so a PR whose commits did not change gets no git work, and the kept answers survive a restart. A clone is made again when it is asked for and has had no successful fetch and merge for a day. A clone not used for 30 days is removed; the sweep touches only `data/conflicts/`, and never a clone a job is using. Git runs at most 4 processes at once, and never two jobs on one clone. A refresh waits at most 3 seconds for git; a PR still being worked out has `files` null and gets its files on a later refresh. Git version 2.41 or later is needed (`merge-tree --write-tree`, and `--attr-source` so the base commit's own attributes decide the merge); without it, or on a failed git call, `files` and `count` are null. A base branch whose tip cannot be read gives `files` and `count` null too. A PR with no conflict makes no git work and no extra request. A PR GitHub has not worked out (`UNKNOWN`) is asked once more after the other requests; the answer counts only if the PR is still open with the same head and base, and it has no conflicts if it is still unknown. The list keeps 1000 paths at most; `count` is the full number. Folder lines in the tooltip are shown up to 1000 files. Git's token is passed only in its environment, never in arguments or in the clone's config.
 
 ```mermaid
 flowchart TD
   accTitle: How a conflicting PR gets its conflict files
-  accDescr: A PR gets its files only when GitHub says it conflicts, the base tip is read, git 2.41 or later runs, and either a kept answer exists or git answers in time. Otherwise the files are null, and a PR not answered in time is asked again on a later refresh.
+  accDescr: A PR gets its files only when GitHub says it conflicts, the base tip is read, git 2.41 or later runs, and either a kept answer exists or git answers in time. Otherwise the files are null, and a PR not answered in time is there on a later refresh.
   c1{"GitHub says CONFLICTING?<br/>(UNKNOWN is asked once more)"}
   c1 -->|no| n_none(["conflicts: null"])
-  c1 -->|yes| c2{"Base branch tip read?"}
+  c1 -->|yes| c2{"Base branch tip read, and git 2.41 or later?"}
   c2 -->|no| n_null(["files and count null"])
-  c2 -->|yes| c3{"git 2.41 or later runs?<br/>(checked once per run)"}
-  c3 -->|no| n_null
-  c3 -->|yes| c4{"Answer kept for this repo,<br/>base commit and head commit?"}
-  c4 -->|yes| n_kept(["files from the kept answer"])
-  c4 -->|no| c5{"Clone used within a day?"}
-  c5 -->|yes| c7
-  c5 -->|no| c6["Clone made again"]
-  c6 --> c7{"Clone ready, and both commits fetched?<br/>(one fetch, else each commit alone)"}
-  c7 -->|no| n_null
-  c7 -->|yes| c8{"merge-tree gives a whole answer?<br/>(exit 0 or 1, tree id, names)"}
-  c8 -->|no| n_null
-  c8 -->|yes| c9{"Answered within 3 seconds of the refresh?"}
-  c9 -->|yes| n_files(["files: sorted, up to 1000 kept;<br/>count is the full number; answer kept"])
-  c9 -->|no| n_late(["files null for this refresh;<br/>kept for the next one"])
+  c2 -->|yes| c3{"Answer kept for these commits?"}
+  c3 -->|yes| n_kept(["files from the kept answer"])
+  c3 -->|no| f["Fetch both commits<br/>(the clone is made again after a day without success)"]
+  f --> c4{"Fetched, and merged by git?"}
+  c4 -->|no| n_null
+  c4 -->|yes| c5{"Done within 3 seconds?"}
+  c5 -->|yes| n_files(["files: up to 1000 kept;<br/>count is the full number"])
+  c5 -->|no| n_late(["files null now;<br/>there on a later refresh"])
 ```
-
-A repo's clone is made with `git clone --filter=blob:none --single-branch` rather than `init` and `fetch`: on the same commits, the `init` clone gave different merge answers for some PRs.
 
 A snapshot saved before `conflicts` existed has no such field. It still loads, and its nodes get `conflicts` null.
 
@@ -309,10 +301,10 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
   accTitle: From the final state to the turn shown
-  accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state, reviewer or author.
+  accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state, reviewer or author, or draft when the timeline ends in a draft.
   start{"Is the PR a draft?<br/>(isDraft is true)"} -->|yes| t_draft(["draft"])
   start -->|no| appr{"Final state is approved?"}
-  appr -->|no| t_state(["reviewer or author:<br/>the final state"])
+  appr -->|no| t_state(["the final state<br/>(reviewer or author)"])
   appr -->|yes| conf{"mergeable is CONFLICTING?"}
   conf -->|yes| t_conf(["author"])
   conf -->|no| ci{"CI verdict"}
@@ -346,7 +338,7 @@ Any other pair leaves the state unchanged. In particular, a push while `reviewer
 
 5. `approved` is true when the final state is `approved` and `isDraft` is false.
 6. If `approved` and `mergeable` is `CONFLICTING`, the turn is `author`, whatever CI says: an approved PR that cannot merge waits for its author. `approved` stays true. `UNKNOWN` and a missing `mergeable` are no conflict. Otherwise, if `approved`, the turn comes from CI: `SUCCESS` or null is `ready`, `PENDING` is `ci-pending`, `FAILURE` is `ci-failing`.
-7. Otherwise the turn is the final state: `reviewer` or `author`.
+7. Otherwise the turn is the final state: `reviewer` or `author`, or `draft` when the timeline ends in a draft though `isDraft` is false.
 
 ### Reviews
 
@@ -430,7 +422,7 @@ flowchart TD
   stk -->|yes| c_stack(["shown as context"])
   stk -->|no| blk{"Holds an unfinished blocker of an<br/>unfinished ticket in a grouped bundle?<br/>(in or out of the cycle)"}
   blk -->|yes| c_blk(["shown as context"])
-  blk -->|no| bd{"Holds an unfinished ticket of this cycle<br/>blocked by an unfinished ticket<br/>in a grouped bundle?"}
+  blk -->|no| bd{"Holds an unfinished ticket in the cycle<br/>blocked by an unfinished ticket<br/>in a grouped bundle?"}
   bd -->|yes| c_bd(["shown as context"])
   bd -->|no| none(["not on the board"])
 ```
@@ -449,11 +441,11 @@ The team view is built from the same snapshots and the same bundles, turns and s
 flowchart TD
   accTitle: Team view: which group a bundle goes in
   accDescr: Each question is answered in order. A bundle with no ticket in the cycle goes to team-other-prs, or to no group. Otherwise it goes to team-in-progress or team-sprint-backlog, team-in-review, or team-done.
-  tk{"No ticket in an active cycle?"}
-  tk -->|yes| pr_open{"Any open PR?"}
+  tk{"Any ticket in an active cycle?"}
+  tk -->|no| pr_open{"Any open PR?"}
   pr_open -->|yes| t_other["team-other-prs<br/>subgroup: the PR's repo"]
   pr_open -->|no| t_none(["no group"])
-  tk -->|no| prog{"Any ticket or PR in progress or still to do?"}
+  tk -->|yes| prog{"Any ticket or PR in progress or still to do?"}
   prog -->|yes| started{"A PR back with its author, a PR ready to merge,<br/>a started one, or a ticket someone is assigned to?"}
   started -->|yes| t_prog["team-in-progress"]
   started -->|no| t_backlog["team-sprint-backlog"]
@@ -490,7 +482,7 @@ Matching is always within one repository (`nameWithOwner`). A branch name or PR 
 
 GitHub's own stack is `PullRequest.stack`, a `PullRequestStack` with `number`, `size`, `baseRefName` and `entries`. Each entry has a `position` and a `pullRequest`. The snapshot keeps `number`, `size`, `baseRefName`, and each entry's `position` and `pullRequest.number`.
 
-For each stack, position 1 is the entry nearest the base, and each higher position merges into the entry directly below it.
+For each stack, position 1 is the entry nearest the base, and each higher position merges into the entry directly below it. An entry is linked to the one below only when their positions are next to each other and both PRs are open.
 
 The stack links for `#150`/`#151` and `#140`/`#141` are both in the fixture. `#140`/`#141` is in both sources, and the link appears once.
 
@@ -513,12 +505,11 @@ stateDiagram-v2
   direction LR
   accTitle: First age of a ticket: its time in a cycle
   accDescr: A ticket is in a cycle, with its age running, or not in a cycle. Moving between cycles keeps the age running. Moving to no cycle stops it, and the next add to a cycle starts it again.
-  state "In a cycle, age counting" as InCycle
+  state "In a cycle, age counting (moving to another cycle keeps it)" as InCycle
   state "Not in a cycle, no age" as NotInCycle
-  [*] --> InCycle: since created
+  [*] --> InCycle: in a cycle at creation
   [*] --> NotInCycle: not in a cycle at creation
   NotInCycle --> InCycle: added to a cycle
-  InCycle --> InCycle: moved to another cycle
   InCycle --> NotInCycle: moved to no cycle
 ```
 

@@ -36,7 +36,7 @@ flowchart TD
   f -->|yes| org{"Can this login see the organisation?"}
   org -->|no| s_org(["stops: says how to fix the login"])
   org -->|yes| key{"Linear key"}
-  key -->|wrong| key_again(["says why, asks again"])
+  key -->|wrong| key_again["says why, asks again"]
   key_again --> key
   key -->|"Enter: skip, or keep the saved key"| saved(["settings saved"])
   key -->|"right key: checked, kept"| saved
@@ -47,7 +47,7 @@ flowchart TD
 
 The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
 
-Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks again.
+Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks again. A first start with no terminal to ask in asks nothing and saves nothing, so the next start in a terminal asks.
 
 The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
@@ -109,18 +109,23 @@ The pill at the top left says how old the board is. Hover it to see GitHub's and
 
 ```mermaid
 stateDiagram-v2
+  direction LR
   accTitle: The status pill's details: closed, open by hover, kept open by a click
-  accDescr: The details start closed. Entering the pill opens them, and leaving closes them, unless a click has kept them open. A click or Escape closes them by hand, and entering again does nothing until the pointer has left and come back.
+  accDescr: The details start closed. Entering the pill opens them, and leaving closes them, unless a click has kept them open. A click or Escape closes them by hand. While the pointer is still on the pill, entering it again does nothing. Once the pointer has left, the next enter opens them again.
+  state "Closed" as Closed
+  state "Open while hovering" as OpenByHover
+  state "Kept open by a click" as KeptOpen
+  state "Closed, pointer still on the pill" as ClosedOnPill
   [*] --> Closed
   Closed --> OpenByHover: pointer enters the pill
   OpenByHover --> Closed: pointer leaves the pill
-  OpenByHover --> KeptOpen: click, Enter or Space
-  KeptOpen --> KeptOpen: pointer enters or leaves
-  KeptOpen --> ClosedByHand: click again, or Escape
-  OpenByHover --> ClosedByHand: Escape
-  Closed --> KeptOpen: click, Enter or Space
-  ClosedByHand --> Closed: pointer leaves the pill
-  ClosedByHand --> KeptOpen: click, Enter or Space
+  Closed --> KeptOpen: click
+  OpenByHover --> KeptOpen: click
+  OpenByHover --> ClosedOnPill: Escape
+  KeptOpen --> ClosedOnPill: click or Escape, pointer on the pill
+  KeptOpen --> Closed: click or Escape, pointer elsewhere
+  ClosedOnPill --> Closed: pointer leaves the pill
+  ClosedOnPill --> KeptOpen: click
 ```
 
 If Linear is not set up, the pill says so, and the board shows GitHub only.
