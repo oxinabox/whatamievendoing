@@ -144,7 +144,7 @@ A branch is a candidate when it is the `baseRefName` of an open PR, has no open 
 
 ## Linear snapshot
 
-`test/fixtures/linear.json`. The shape is the same as `data/linear.json`, which holds real data and is not copied here.
+`test/fixtures/linear.json`. The shape is the same as `data/linear.json`, which holds real data and is not copied here. In this document, "in the cycle" means in any active cycle the key can see.
 
 | Field | Type | Null? | Meaning |
 |---|---|---|---|
@@ -369,7 +369,7 @@ flowchart TD
   accTitle: Me view: which group a bundle goes in
   accDescr: Each question is answered in order. A bundle that is mine goes to my-in-progress, my-in-review, my-done or my-other-prs. A bundle that is not mine goes to could-review or could-pick-up, or to no group.
   mine{"Mine?<br/>a ticket assigned to the viewer,<br/>or a PR the viewer wrote"}
-  mine -->|yes| cyc{"In the current cycle?"}
+  mine -->|yes| cyc{"In an active cycle?"}
   cyc -->|no| g_other["my-other-prs<br/>subgroup: the PR's repo"]
   cyc -->|yes| prog{"In progress or to do?"}
   prog -->|yes| g_prog["my-in-progress"]
@@ -401,7 +401,7 @@ flowchart TD
 The tree:
 
 - **Mine?**
-  - **In the current cycle?** No: `my-other-prs`, with the PR's repo as subgroup.
+  - **In an active cycle?** No: `my-other-prs`, with the PR's repo as subgroup.
   - Yes, and **in progress or to do?** That is a PR whose turn is not `reviewer`, or a ticket with no open PR that is unfinished and not In Review. A ticket with an open PR goes by the PR, never by its status.
     - Then: `my-in-progress`, with no subgroup. A PR back on me (turn `author` or `ci-failing`), a PR ready to merge (turn `ready` or `ci-pending`), a started one (a PR with turn `draft`, or a ticket with no open PR whose state type is `started` and that is not In Review) and one not started all go here alike.
   - Otherwise, **does it have any open PRs?**
@@ -443,13 +443,13 @@ A context bundle is shown whole, and its nodes have `group` null, `subgroup` nul
 
 ### Team view
 
-The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in the current cycle and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
+The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in every active cycle the key can see and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
 
 ```mermaid
 flowchart TD
   accTitle: Team view: which group a bundle goes in
   accDescr: Each question is answered in order. A bundle with no ticket in the cycle goes to team-other-prs, or to no group. Otherwise it goes to team-in-progress or team-sprint-backlog, team-in-review, or team-done.
-  tk{"No ticket in the current cycle?"}
+  tk{"No ticket in an active cycle?"}
   tk -->|yes| pr_open{"Any open PR?"}
   pr_open -->|yes| t_other["team-other-prs<br/>subgroup: the PR's repo"]
   pr_open -->|no| t_none(["no group"])
@@ -466,7 +466,7 @@ flowchart TD
   t_inrev -->|no| t_done["team-done"]
 ```
 
-- **No ticket in the current cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
+- **No ticket in any active cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
 - **Any ticket or PR in progress or still to do?** The same test as the me view.
   - **A PR back with its author, a PR ready to merge, a started one, or a ticket someone is assigned to?** `team-in-progress`, with no subgroup.
   - Otherwise, nothing is started and nobody has it: `team-sprint-backlog`, with no subgroup.
