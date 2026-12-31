@@ -23,6 +23,26 @@ whatamievendoing
 
 The first start checks your GitHub login, asks for one thing, saves the answer, and opens the board at `http://127.0.0.1:8787`:
 
+```mermaid
+flowchart TD
+  accTitle: Install and start: the first start and later starts
+  accDescr: The start checks git, then the GitHub login. On a first start in a terminal, or with the setup command, it checks that the login can see the organisation, asks for the Linear key, and saves the answers. Then the board opens. A later start goes straight to the board.
+  st(["whatamievendoing"]) --> g{"git on your PATH?"}
+  g -->|no| s_git(["stops: install git"])
+  g -->|yes| t{"GitHub login found?<br/>(GITHUB_TOKEN, or gh auth token)"}
+  t -->|no| s_tok(["stops: no GitHub token"])
+  t -->|yes| f{"Setup command, or first start in a terminal?<br/>(first start: no .env saved yet)"}
+  f -->|no| board(["board opens at 127.0.0.1:8787"])
+  f -->|yes| org{"Can this login see the organisation?"}
+  org -->|no| s_org(["stops: says how to fix the login"])
+  org -->|yes| key{"Linear key"}
+  key -->|wrong| key_again(["says why, asks again"])
+  key_again --> key
+  key -->|"Enter: skip, or keep the saved key"| saved(["settings saved"])
+  key -->|"right key: checked, kept"| saved
+  saved --> board
+```
+
 - **Linear key** (optional). Paste the read-only key. It is checked once, and is not shown as you type. Press Enter to skip. The board then shows GitHub only.
 
 The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
@@ -86,6 +106,22 @@ A PR card has a bolt for how long it has been open and how long it has waited fo
 ## Status
 
 The pill at the top left says how old the board is. Hover it to see GitHub's and Linear's own ages. Click it (or press Enter or Space on it) to keep them open. Escape, or a second click, closes them, and hovering does not open them again until the pointer has left the pill and come back. When a source fails, the pill turns orange and says which one, and the details show the source's own message. If the server has stopped, the pill says so: start it again in your terminal, and the page catches up by itself. On a window 480 px wide or narrower, the pill moves to the bottom left.
+
+```mermaid
+stateDiagram-v2
+  accTitle: The status pill's details: closed, open by hover, kept open by a click
+  accDescr: The details start closed. Entering the pill opens them, and leaving closes them, unless a click has kept them open. A click or Escape closes them by hand, and entering again does nothing until the pointer has left and come back.
+  [*] --> Closed
+  Closed --> OpenByHover: pointer enters the pill
+  OpenByHover --> Closed: pointer leaves the pill
+  OpenByHover --> KeptOpen: click, Enter or Space
+  KeptOpen --> KeptOpen: pointer enters or leaves
+  KeptOpen --> ClosedByHand: click again, or Escape
+  OpenByHover --> ClosedByHand: Escape
+  Closed --> KeptOpen: click, Enter or Space
+  ClosedByHand --> Closed: pointer leaves the pill
+  ClosedByHand --> KeptOpen: click, Enter or Space
+```
 
 If Linear is not set up, the pill says so, and the board shows GitHub only.
 

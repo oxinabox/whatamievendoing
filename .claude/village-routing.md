@@ -2,6 +2,31 @@
 
 These rules win over the village models preset and its review protocol.
 
+```mermaid
+flowchart TD
+  accTitle: A task's route: models, Codex review, merge and the review after it
+  accDescr: A task starts on haiku and moves up a model after two strikes, to sonnet and then opus. After opus fails twice the task stops. A finished task goes to a fresh Codex review, which resumes until approved, then merges. A fresh Codex session reviews the merged result, and findings go back to the implementers until it is clean.
+  start(["Task starts on haiku"]) --> try["Attempt on the current model"]
+  try --> pass{"Attempt passes?"}
+  pass -->|no| strike{"Second strike on this model?"}
+  strike -->|no| try
+  strike -->|"yes, haiku or sonnet"| up["Move up one model:<br/>haiku, then sonnet, then opus"]
+  up --> try
+  strike -->|"yes, opus"| stop(["Stop the task and tell the person"])
+  pass -->|yes| cx["Fresh Codex session for this task:<br/>whole diff"]
+  cx --> appr{"Approved?"}
+  appr -->|no| resp["Implementer responds"]
+  resp --> resume["Resume the same Codex session:<br/>only what changed since its last review"]
+  resume --> appr
+  appr -->|yes| merge(["Merge"])
+  merge --> fin["Fresh Codex session: final review of the merged result"]
+  fin --> clean{"Clean?"}
+  clean -->|no| fix["Send each finding to the agent that wrote the code;<br/>implementers stay alive"]
+  fix --> chk["The same final-review session checks the fixes"]
+  chk --> clean
+  clean -->|yes| done(["Done. Merging the fixes does not start another fresh review"])
+```
+
 ## Models
 
 - All work starts on haiku: implementing, scouting, docs, cleanup and design.

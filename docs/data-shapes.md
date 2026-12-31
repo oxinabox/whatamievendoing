@@ -4,8 +4,17 @@ Everything here is invented. The repo is public, so the fixtures use `acme/rocke
 
 ## Flow
 
-```
-fetchers -> snapshots (github, linear) -> buildBoard -> board JSON -> page
+```mermaid
+flowchart LR
+  accTitle: Data flow from the sources to the page
+  accDescr: GitHub, Linear and git clones are read. GitHub and Linear become snapshots. buildBoard turns the two snapshots into the board JSON, with a me view and a team view. The page draws the board.
+  gh[("GitHub API")] --> ghsnap["GitHub snapshot"]
+  git[("git clones<br/>for conflict files")] --> ghsnap
+  ln[("Linear API with a key,<br/>or data/linear.json without one")] --> lnsnap["Linear snapshot"]
+  ghsnap --> build["buildBoard"]
+  lnsnap --> build
+  build --> board["Board JSON<br/>views.me and views.team"]
+  board --> page["Page"]
 ```
 
 Snapshots hold what the APIs said. Only the board decides groups, colours and links. The page only draws the board.
@@ -91,6 +100,30 @@ A snapshot saved before `checks` existed has no such field. It still loads, and 
 ### Conflicts
 
 GitHub says whether a PR conflicts (`mergeable`), not which files. The files come from git: for each conflicting PR, `git merge-tree --write-tree` merges the base branch's current tip with the PR's head commit, and the paths git reports are the files. Each repo has one blobless bare clone under `data/conflicts/<owner>/<name>.git`, which holds only the commits it needs (each base and head commit, fetched by id); it is never checked out. The answers are kept in `data/conflicts/answers.json`. Git's answers are kept by repo and by the base and head commit ids, so a PR whose commits did not change gets no git work, and the kept answers survive a restart. A clone is made again when it is asked for and has had no successful fetch and merge for a day. A clone not used for 30 days is removed; the sweep touches only `data/conflicts/`, and never a clone a job is using. Git runs at most 4 processes at once, and never two jobs on one clone. A refresh waits at most 3 seconds for git; a PR still being worked out has `files` null and gets its files on a later refresh. Git version 2.41 or later is needed (`merge-tree --write-tree`, and `--attr-source` so the base commit's own attributes decide the merge); without it, or on a failed git call, `files` and `count` are null. A PR with no conflict makes no git work and no extra request. A PR GitHub has not worked out (`UNKNOWN`) is asked once more after the other requests; the answer counts only if the PR is still open with the same head and base, and it has no conflicts if it is still unknown. The list keeps 1000 paths at most; `count` is the full number. Folder lines in the tooltip are shown up to 1000 files. Git's token is passed only in its environment, never in arguments or in the clone's config.
+
+```mermaid
+flowchart TD
+  accTitle: How a conflicting PR gets its conflict files
+  accDescr: A PR gets its files only when GitHub says it conflicts, the base tip is read, git 2.41 or later runs, and either a kept answer exists or git answers in time. Otherwise the files are null, and a PR not answered in time is asked again on a later refresh.
+  c1{"GitHub says CONFLICTING?<br/>(UNKNOWN is asked once more)"}
+  c1 -->|no| n_none(["conflicts: null"])
+  c1 -->|yes| c2{"Base branch tip read?"}
+  c2 -->|no| n_null(["files and count null"])
+  c2 -->|yes| c3{"git 2.41 or later runs?<br/>(checked once per run)"}
+  c3 -->|no| n_null
+  c3 -->|yes| c4{"Answer kept for this repo,<br/>base commit and head commit?"}
+  c4 -->|yes| n_kept(["files from the kept answer"])
+  c4 -->|no| c5{"Clone used within a day?"}
+  c5 -->|yes| c7
+  c5 -->|no| c6["Clone made again"]
+  c6 --> c7{"Clone ready, and both commits fetched?<br/>(one fetch, else each commit alone)"}
+  c7 -->|no| n_null
+  c7 -->|yes| c8{"merge-tree gives a whole answer?<br/>(exit 0 or 1, tree id, names)"}
+  c8 -->|no| n_null
+  c8 -->|yes| c9{"Answered within 3 seconds of the refresh?"}
+  c9 -->|yes| n_files(["files: sorted, up to 1000 kept;<br/>count is the full number; answer kept"])
+  c9 -->|no| n_late(["files null for this refresh;<br/>kept for the next one"])
+```
 
 A repo's clone is made with `git clone --filter=blob:none --single-branch` rather than `init` and `fetch`: on the same commits, the `init` clone gave different merge answers for some PRs.
 
@@ -256,6 +289,38 @@ A `blocked-by` link exists when both tickets are shown and the blocked one is un
 
 `prStatus(pr)` in `src/model/turn.js` applies these rules to one PR, once, and returns `{ turn, approved, reviews, openSince, waitingSince }`. It sees only the PR, so it replays every event in the snapshot and never filters by `now`.
 
+```mermaid
+stateDiagram-v2
+  accTitle: Whose turn a PR is, state by state
+  accDescr: A PR starts in draft or in reviewer. Reviewer and author pass the turn to each other, approval moves to approved, and convert to draft goes back to draft from any non-draft state. Other pairs leave the state as it is.
+  [*] --> draft: first draft toggle is ready for review
+  [*] --> reviewer: otherwise
+  draft --> reviewer: ready for review
+  reviewer --> author: review
+  reviewer --> approved: approval
+  author --> reviewer: push or review requested
+  author --> approved: approval
+  approved --> author: review
+  reviewer --> draft: convert to draft
+  author --> draft: convert to draft
+  approved --> draft: convert to draft
+```
+
+```mermaid
+flowchart TD
+  accTitle: From the final state to the turn shown
+  accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state, reviewer or author.
+  start{"Is the PR a draft?<br/>(isDraft is true)"} -->|yes| t_draft(["draft"])
+  start -->|no| appr{"Final state is approved?"}
+  appr -->|no| t_state(["reviewer or author:<br/>the final state"])
+  appr -->|yes| conf{"mergeable is CONFLICTING?"}
+  conf -->|yes| t_conf(["author"])
+  conf -->|no| ci{"CI verdict"}
+  ci -->|"PENDING"| t_pend(["ci-pending"])
+  ci -->|"FAILURE"| t_fail(["ci-failing"])
+  ci -->|"SUCCESS or null"| t_ready(["ready"])
+```
+
 1. If `isDraft`, the turn is `draft`.
 2. Otherwise, replay the timeline. Collect these events, in time order:
    - human reviews: `APPROVED` is an approval, `CHANGES_REQUESTED` or `COMMENTED` is a review. Bot reviews, deleted-account reviews, the author's own reviews, and `PENDING` or `DISMISSED` reviews are ignored.
@@ -297,7 +362,34 @@ A bundle's `id` is its first ticket by `id`, or its first PR by `id` when it has
 
 ### Groups
 
-`chooseGroup(bundle)` in `src/model/grouping.js` answers the chart's questions in order, for one bundle. It returns `{ group, subgroup }`, or null when the bundle has no group. The chart is `.village/grouping-chart/build.py`.
+`chooseGroup(bundle)` in `src/model/grouping.js` answers the chart's questions in order, for one bundle. It returns `{ group, subgroup }`, or null when the bundle has no group.
+
+```mermaid
+flowchart TD
+  accTitle: Me view: which group a bundle goes in
+  accDescr: Each question is answered in order. A bundle that is mine goes to my-in-progress, my-in-review, my-done or my-other-prs. A bundle that is not mine goes to could-review or could-pick-up, or to no group.
+  mine{"Mine?<br/>a ticket assigned to the viewer,<br/>or a PR the viewer wrote"}
+  mine -->|yes| cyc{"In the current cycle?"}
+  cyc -->|no| g_other["my-other-prs<br/>subgroup: the PR's repo"]
+  cyc -->|yes| prog{"In progress or to do?"}
+  prog -->|yes| g_prog["my-in-progress"]
+  prog -->|no| open{"Any open PR?"}
+  open -->|yes| rev{"Any PR not reviewed by a person?"}
+  rev -->|yes| g_first["my-in-review<br/>Needs first review"]
+  rev -->|no| g_re["my-in-review<br/>Needs re-review"]
+  open -->|no| gh_rev{"Any ticket In Review?"}
+  gh_rev -->|yes| g_out["my-in-review<br/>Outside of github"]
+  gh_rev -->|no| g_done["my-done"]
+  mine -->|no| wait{"Any PR waiting for a reviewer<br/>on a ticket In Review?"}
+  wait -->|yes| nocom{"Any review PR with no comments yet?"}
+  nocom -->|yes| g_needs["could-review<br/>Needs reviewer"]
+  nocom -->|no| icom{"Have I commented on a review PR?"}
+  icom -->|yes| g_iam["could-review<br/>I am reviewer"]
+  icom -->|no| g_someone["could-review<br/>Someone else"]
+  wait -->|no| todo{"Any unassigned to-do?"}
+  todo -->|yes| g_pick["could-pick-up"]
+  todo -->|no| g_none(["no group"])
+```
 
 - **Mine**: a ticket assigned to the viewer, or a PR written by the viewer.
 - **Finished**: state type `completed`, `canceled` or `duplicate`. Any other state is unfinished.
@@ -330,6 +422,19 @@ A blocker in the cycle takes its state from the cycle's ticket, not from the rel
 
 A bundle with no group is still shown, as context, if one of these holds. Each holds for a grouped bundle only: a context bundle never brings in more context.
 
+```mermaid
+flowchart TD
+  accTitle: When a bundle with no group is shown as context
+  accDescr: A bundle with no group is shown as context when it is in the stack of a grouped PR, or when it holds an unfinished blocker of an unfinished ticket in a grouped bundle, or an unfinished ticket blocked by an unfinished ticket in a grouped bundle. Otherwise it is not on the board.
+  stk{"In the stack of a grouped PR?<br/>(stack links, branches too)"}
+  stk -->|yes| c_stack(["shown as context"])
+  stk -->|no| blk{"Holds an unfinished blocker of an<br/>unfinished ticket in a grouped bundle?<br/>(in or out of the cycle)"}
+  blk -->|yes| c_blk(["shown as context"])
+  blk -->|no| bd{"Holds an unfinished ticket of this cycle<br/>blocked by an unfinished ticket<br/>in a grouped bundle?"}
+  bd -->|yes| c_bd(["shown as context"])
+  bd -->|no| none(["not on the board"])
+```
+
 - **Stack**: the whole stack of each grouped PR, branches included. A bundle in that stack that has no group of its own is context. A bundle with a group keeps its group.
 - **Blocks**: an unfinished ticket that blocks an unfinished ticket in a grouped bundle, in or out of the cycle.
 - **Blocked**: an unfinished ticket of this cycle that is blocked by an unfinished ticket in a grouped bundle, whoever it belongs to.
@@ -338,7 +443,28 @@ A context bundle is shown whole, and its nodes have `group` null, `subgroup` nul
 
 ### Team view
 
-The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in the current cycle and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. The chart is `.village/grouping-chart/team.py`. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
+The team view is built from the same snapshots and the same bundles, turns and stacks as the me view, but it is a different selection: it shows every ticket in the current cycle and every open PR, grouped for the whole team, so nothing in it asks who is looking. `chooseTeamGroup(bundle)` in `src/model/grouping.js` answers the team chart's questions in order. It shares the questions of the me view that mean the same thing, such as a PR back with its author (the me view's PRs back on me).
+
+```mermaid
+flowchart TD
+  accTitle: Team view: which group a bundle goes in
+  accDescr: Each question is answered in order. A bundle with no ticket in the cycle goes to team-other-prs, or to no group. Otherwise it goes to team-in-progress or team-sprint-backlog, team-in-review, or team-done.
+  tk{"No ticket in the current cycle?"}
+  tk -->|yes| pr_open{"Any open PR?"}
+  pr_open -->|yes| t_other["team-other-prs<br/>subgroup: the PR's repo"]
+  pr_open -->|no| t_none(["no group"])
+  tk -->|no| prog{"Any ticket or PR in progress or still to do?"}
+  prog -->|yes| started{"A PR back with its author, a PR ready to merge,<br/>a started one, or a ticket someone is assigned to?"}
+  started -->|yes| t_prog["team-in-progress"]
+  started -->|no| t_backlog["team-sprint-backlog"]
+  prog -->|no| t_open{"Any open PR?"}
+  t_open -->|yes| t_rev{"Any PR not reviewed by a person?"}
+  t_rev -->|yes| t_first["team-in-review<br/>Needs first review"]
+  t_rev -->|no| t_re["team-in-review<br/>Needs re-review"]
+  t_open -->|no| t_inrev{"Any ticket In Review?"}
+  t_inrev -->|yes| t_out["team-in-review<br/>Outside of github"]
+  t_inrev -->|no| t_done["team-done"]
+```
 
 - **No ticket in the current cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
 - **Any ticket or PR in progress or still to do?** The same test as the me view.
@@ -370,9 +496,31 @@ The stack links for `#150`/`#151` and `#140`/`#141` are both in the fixture. `#1
 
 The mismatch in stack 12 is deliberate. `#151` sits above `#150` in GitHub's stack, but its `baseRefName` is `main`, not `#150`'s head `flag-part-1`. So `#150`/`#151` is a stack known only from GitHub's entries. If `#151`'s base matched `#150`'s head, it would become a second "known from both" case and the GitHub-only case would be lost.
 
+```mermaid
+flowchart LR
+  accTitle: Stack 12 in acme/rocket: GitHub's stack and the base branches differ
+  accDescr: PR 151 sits above PR 150 in GitHub's stack, so 151 merges into 150. PR 151's base is main, not the head of PR 150, so there is no merge-target link. Both PRs have base main.
+  pr151["#35;151<br/>head: flag-part-2<br/>base: main"] -->|"GitHub's stack: merges into"| pr150["#35;150<br/>head: flag-part-1<br/>base: main"]
+  pr151 -.->|"base is main: no merge-target link"| main["main"]
+```
+
 ### Ages
 
 Each card that has ages gets `openSince` and `waitingSince`: an ISO time, or null. Null means no bolt on that card, and it is not an error. Old snapshots and blockers outside a cycle give null.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  accTitle: First age of a ticket: its time in a cycle
+  accDescr: A ticket is in a cycle, with its age running, or not in a cycle. Moving between cycles keeps the age running. Moving to no cycle stops it, and the next add to a cycle starts it again.
+  state "In a cycle, age counting" as InCycle
+  state "Not in a cycle, no age" as NotInCycle
+  [*] --> InCycle: since created
+  [*] --> NotInCycle: not in a cycle at creation
+  NotInCycle --> InCycle: added to a cycle
+  InCycle --> InCycle: moved to another cycle
+  InCycle --> NotInCycle: moved to no cycle
+```
 
 - A PR's `openSince` is when it last left draft, or its `createdAt` if it never was a draft. A draft has both null. `waitingSince` is when its turn last changed (reviewer, author or approved), or `openSince` if it never changed. CI does not restart it.
 - A ticket's `openSince` is the first time it was added to any cycle. Moving it from one cycle to another does not restart it. Moving it to no cycle does. `waitingSince` is its last status change, or its `createdAt`.
