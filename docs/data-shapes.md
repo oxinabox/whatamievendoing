@@ -306,13 +306,13 @@ flowchart TD
   accDescr: A draft PR has the turn draft. Otherwise, an approved PR that conflicts has the turn author. An approved PR without a conflict takes its turn from CI. A PR that is not approved has the turn of its final state: reviewer, author, or rarely draft.
   start{"Is the PR a draft?<br/>(isDraft is true)"} -->|yes| t_draft(["draft"])
   start -->|no| appr{"Final state is approved?"}
-  appr -->|no| t_state(["the final state:<br/>reviewer, author, or rarely draft"])
   appr -->|yes| conf{"mergeable is CONFLICTING?"}
   conf -->|yes| t_conf(["author"])
   conf -->|no| ci{"CI verdict"}
   ci -->|"PENDING"| t_pend(["ci-pending"])
   ci -->|"FAILURE"| t_fail(["ci-failing"])
   ci -->|"SUCCESS or null"| t_ready(["ready"])
+  appr -->|no| t_state(["the final state:<br/>reviewer, author, or rarely draft"])
 ```
 
 1. If `isDraft`, the turn is `draft`.
@@ -444,9 +444,6 @@ flowchart TD
   accTitle: Team view: which group a bundle goes in
   accDescr: Each question is answered in order. A bundle with no ticket in the cycle goes to team-other-prs, or to no group. Otherwise it goes to team-in-progress or team-sprint-backlog, team-in-review, or team-done.
   tk{"Any ticket in an active cycle?"}
-  tk -->|no| pr_open{"Any open PR?"}
-  pr_open -->|yes| t_other["team-other-prs<br/>subgroup: the PR's repo"]
-  pr_open -->|no| t_none(["no group"])
   tk -->|yes| prog{"Any ticket or PR in progress or still to do?"}
   prog -->|yes| started{"A PR back with its author, a PR ready to merge,<br/>a started one, or a ticket someone is assigned to?"}
   started -->|yes| t_prog["team-in-progress"]
@@ -458,6 +455,9 @@ flowchart TD
   t_open -->|no| t_inrev{"Any ticket In Review?"}
   t_inrev -->|yes| t_out["team-in-review<br/>Outside of github"]
   t_inrev -->|no| t_done["team-done"]
+  tk -->|no| pr_open{"Any open PR?"}
+  pr_open -->|yes| t_other["team-other-prs<br/>subgroup: the PR's repo"]
+  pr_open -->|no| t_none(["no group"])
 ```
 
 - **No ticket in any active cycle?** If the bundle has an open PR: `team-other-prs`, with the PR's repo as subgroup. Otherwise the bundle is not grouped.
@@ -504,7 +504,7 @@ Each card that has ages gets `openSince` and `waitingSince`: an ISO time, or nul
 
 ```mermaid
 stateDiagram-v2
-  direction LR
+  direction TB
   accTitle: First age of a ticket: its time in a cycle
   accDescr: A ticket is in a cycle, with its age running, or not in a cycle. Moving between cycles keeps the age running. Moving to no cycle stops it, and the next add to a cycle starts it again.
   state "In a cycle, age counting (moving to another cycle keeps it)" as InCycle

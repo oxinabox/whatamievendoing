@@ -109,7 +109,7 @@ The pill at the top left says how old the board is. Hover it to see GitHub's and
 
 ```mermaid
 stateDiagram-v2
-  direction LR
+  direction TB
   accTitle: The status pill's details: closed, open by hover, kept open by a click
   accDescr: The details start closed. Entering the status box opens them, and leaving closes them, unless a click has kept them open. A click or Escape closes them by hand. While the pointer is still on the status box, entering it again does nothing. Once the pointer has left, the next enter opens them again.
   state "Closed" as Closed
