@@ -23,11 +23,31 @@ whatamievendoing
 
 The first start checks your GitHub login, asks for one thing, saves the answer, and opens the board at `http://127.0.0.1:8787`:
 
+```mermaid
+flowchart TD
+  accTitle: Install and start: the first start and later starts
+  accDescr: The start checks git, then the GitHub login. On a first start in a terminal (no .env saved yet), it checks that the login is a member of the organisation, asks for the Linear key, and saves the answers. Then the board opens. Otherwise, including a first start with no terminal, it goes straight to the board.
+  st(["whatamievendoing, no command"]) --> g{"git on your PATH?"}
+  g -->|no| s_git(["stops: install git"])
+  g -->|yes| t{"GitHub login found?<br/>(GITHUB_TOKEN, or gh auth token)"}
+  t -->|no| s_tok(["stops: no GitHub token"])
+  t -->|yes| f{"First start, in a terminal?<br/>(no .env saved yet)"}
+  f -->|no| board(["board opens at 127.0.0.1:8787"])
+  f -->|yes| org{"Is this login a member of cellbauhaus?"}
+  org -->|no| s_org(["stops: says how to fix the login"])
+  org -->|yes| key{"Linear key"}
+  key -->|wrong| key_again["says why, asks again"]
+  key_again --> key
+  key -->|"Enter: skip, or keep the saved key"| saved(["settings saved"])
+  key -->|"right key: checked, kept"| saved
+  saved --> board
+```
+
 - **Linear key** (optional). Paste the read-only key. It is checked once, and is not shown as you type. Press Enter to skip. The board then shows GitHub only.
 
 The board reads the Linear tickets of every active cycle your key can see, so there is no team to choose.
 
-Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks again.
+Later starts ask nothing. To change the key, run `whatamievendoing setup`, which asks the same questions again. Without a terminal, setup stops with an error. A first start with no terminal to ask in asks nothing and saves nothing, so the next start in a terminal asks.
 
 The board refreshes itself every five minutes. The Refresh button at the top left refreshes it now. Press Ctrl+C in the terminal to stop it.
 
@@ -85,7 +105,28 @@ A PR card has a bolt for how long it has been open and how long it has waited fo
 
 ## Status
 
-The pill at the top left says how old the board is. Hover it to see GitHub's and Linear's own ages. Click it (or press Enter or Space on it) to keep them open. Escape, or a second click, closes them, and hovering does not open them again until the pointer has left the pill and come back. When a source fails, the pill turns orange and says which one, and the details show the source's own message. If the server has stopped, the pill says so: start it again in your terminal, and the page catches up by itself. On a window 480 px wide or narrower, the pill moves to the bottom left.
+The pill at the top left says how old the board is. Hover it to see GitHub's and Linear's own ages. Click it (or press Enter or Space on it) to keep them open. Escape, or a second click, closes them, and hovering does not open them again until the pointer has left the status box and come back. When a source fails, the pill turns orange and says which one, and the details show the source's own message. If the server has stopped, the pill says so: start it again in your terminal, and the page catches up by itself. On a window 480 px wide or narrower, the pill moves to the bottom left.
+
+```mermaid
+stateDiagram-v2
+  direction TB
+  accTitle: The status pill's details: closed, open by hover, kept open by a click
+  accDescr: The details start closed. Entering the status box opens them, and leaving closes them, unless a click has kept them open. A click or Escape closes them by hand. While the pointer is still on the status box, entering it again does nothing. Once the pointer has left, the next enter opens them again.
+  state "Closed" as Closed
+  state "Open while hovering" as OpenByHover
+  state "Kept open by a click" as KeptOpen
+  state "Closed, pointer still on the status box" as ClosedOnBox
+  [*] --> Closed
+  Closed --> OpenByHover: pointer enters the status box
+  OpenByHover --> Closed: pointer leaves the status box
+  Closed --> KeptOpen: click
+  OpenByHover --> KeptOpen: click
+  OpenByHover --> ClosedOnBox: Escape
+  KeptOpen --> ClosedOnBox: click or Escape, pointer on the status box
+  KeptOpen --> Closed: click or Escape, pointer elsewhere
+  ClosedOnBox --> Closed: pointer leaves the status box
+  ClosedOnBox --> KeptOpen: click
+```
 
 If Linear is not set up, the pill says so, and the board shows GitHub only.
 
